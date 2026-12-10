@@ -118,7 +118,7 @@ jobs:
 ```
 
 - このリポジトリのワークフローには、あなたの ConoHa と GitHub の認証情報が渡る。`@main` で呼ぶと、こちらの変更がそのまま効く。コミット SHA で固定するか、フォークして自分のリポジトリから呼ぶこと
-- `runner_ref` は、up と down の中で Terraform を取ってくるときの ref。`uses` の `@` と同じものにする
+- `runner_ref` は、up と down の中で Terraform を取ってくるときの ref。`uses` の `@` と同じものにする。`uses` だけを固定しても Terraform とスクリプトは `runner_ref` から取られるので、省略できないようにしてある
 
 実行は Actions の画面か gh で行う。
 
@@ -138,7 +138,7 @@ gh run view --log-failed -R "$CALLER"   # 失敗したとき
 | `volume_size` | `100` | ブートボリュームの大きさ（GB）。100 / 200 / 500 |
 | `install_docker` | `false` | Docker を入れるか |
 | `runner_repository` | `suzuna/conoha-github-runner` | Terraform を取ってくるリポジトリ。フォークしたら変える |
-| `runner_ref` | `main` | `runner_repository` のブランチ・タグ・コミット |
+| `runner_ref` | （必須） | `runner_repository` のブランチ・タグ・コミット。`uses` の `@` と同じもの |
 
 down の入力は `runner_repository` と `runner_ref` だけで、up と同じ値を渡す。
 

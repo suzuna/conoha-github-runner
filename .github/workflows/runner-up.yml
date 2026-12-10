@@ -14,9 +14,9 @@ on:
         type: string
         default: suzuna/conoha-github-runner
       runner_ref:
-        description: runner_repository のどのブランチ・タグ・コミットを使うか（uses の @ と合わせる）
+        description: runner_repository のどのブランチ・タグ・コミットを使うか（uses の @ と同じものを必ず渡す）
         type: string
-        default: main
+        required: true
       flavor:
         description: フレーバー名（g2l-t-c2m1 = 1GB, g2l-t-c3m2 = 2GB, g2l-t-c4m4 = 4GB）
         type: string
@@ -59,20 +59,18 @@ jobs:
     outputs:
       label: ${{ steps.names.outputs.label }}
     env:
-      # Secret の名前は、ConoHa 公式 Provider と scripts/conoha-ids.sh が読む環境変数の名前と同じにしてある
-      CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
-      CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
-      CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
       NAME: gha-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       # 呼び出し側ではなく、Terraform とスクリプトがあるこのリポジトリを取る（private なので PAT で）
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.runner_repository }}
           ref: ${{ inputs.runner_ref }}
           token: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          # PAT を .git/config に残さない（後続のステップから読めないようにする）
+          persist-credentials: false
 
-      - uses: hashicorp/setup-terraform@v4
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_wrapper: false
 
@@ -98,6 +96,11 @@ jobs:
       - name: Resolve flavor and image IDs
         id: ids
         env:
+          # Secret の名前は、scripts/conoha-ids.sh と ConoHa 公式 Provider が読む環境変数の名前と同じにしてある。
+          # 認証情報は、使うステップにだけ渡す
+          CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
+          CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
+          CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
           FLAVOR: ${{ inputs.flavor }}
           IMAGE: ${{ inputs.image }}
         run: |
@@ -112,6 +115,9 @@ jobs:
       - name: terraform apply
         working-directory: terraform
         env:
+          CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
+          CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
+          CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
           GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
           TF_VAR_name: ${{ env.NAME }}
           TF_VAR_flavor_id: ${{ steps.ids.outputs.flavor_id }}
@@ -139,7 +145,7 @@ jobs:
             echo "exists=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.encrypt.outputs.exists == 'true'
         with:
           name: tfstate-${{ github.run_id }}-${{ github.run_attempt }}
