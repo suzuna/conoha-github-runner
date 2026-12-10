@@ -187,7 +187,7 @@ export CONOHAVPS_USER_ID=... CONOHAVPS_PASSWORD=... CONOHAVPS_TENANT_ID=...
 
 いちばん簡単なのは、ConoHa のコントロールパネルで、サーバー、ボリューム（`gha-...-boot`）、セキュリティグループの順に消すこと。
 
-Terraform で消す場合は、実行から1日以内（成果物の保存期間）に次のようにする。このリポジトリを clone したフォルダで実行する。
+Terraform で消す場合は、実行から7日以内（成果物の保存期間）に次のようにする。このリポジトリを clone したフォルダで実行する。
 
 ```bash
 gh run download <run_id> -R "$CALLER" -n tfstate-<run_id>-<attempt>

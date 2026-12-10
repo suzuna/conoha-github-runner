@@ -100,6 +100,17 @@ jobs:
           sudo install -m 0755 "$RUNNER_TEMP/age/age" /usr/local/bin/age
           age --version
 
+      # 公開鍵が未登録（空）や書き間違いだと、サーバーを作ったあとの暗号化で初めて失敗し、state を残せない。
+      # サーバーを作る前に、空の入力を暗号化してみて確かめる
+      - name: Check age public key
+        env:
+          AGE_PUBLIC_KEY: ${{ inputs.age_public_key }}
+        run: |
+          if ! age -r "$AGE_PUBLIC_KEY" -o /dev/null </dev/null; then
+            echo "::error::age_public_key で暗号化できない。呼び出し側の vars.AGE_PUBLIC_KEY が未登録か、公開鍵（age1...）ではない"
+            exit 1
+          fi
+
       # 公式 Provider にデータソースがないので、名前から ID を引く
       - name: Resolve flavor and image IDs
         id: ids
@@ -153,12 +164,13 @@ jobs:
             echo "exists=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # 保存期間は build の上限（最大5日）より長くする。短いと、長いジョブのあとで down が state を取れない
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.encrypt.outputs.exists == 'true'
         with:
           name: tfstate-${{ github.run_id }}-${{ github.run_attempt }}
           path: tfstate.age
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: error
 
       # セットアップが失敗したまま build が最長24時間キューで待ち、課金が続くのを防ぐ
@@ -167,7 +179,8 @@ jobs:
           GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
         run: |
           for _ in $(seq 1 60); do
-            status=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runners?name=${NAME}" --jq '.runners[0].status // ""')
+            # API の一時的な失敗（5xx やレート制限）では落とさず、次の回でやり直す
+            status=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runners?name=${NAME}" --jq '.runners[0].status // ""' || true)
             if [ "$status" = "online" ]; then
               echo "runner ${NAME} is online"
               exit 0

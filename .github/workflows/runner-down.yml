@@ -100,6 +100,7 @@ jobs:
           rm "$RUNNER_TEMP/key.txt"
 
       # サーバーの削除は完了を待たずに返るので、続く削除が失敗したらやり直す
+      # レジストリの一時的な障害で init が落ちることもあるので、init もやり直しに含める
       - name: terraform destroy
         if: steps.download.outcome == 'success'
         working-directory: terraform
@@ -117,9 +118,8 @@ jobs:
           TF_VAR_registration_token: unused
           TF_VAR_runner_labels: '["unused"]'
         run: |
-          terraform init -input=false
           for i in 1 2 3; do
-            if terraform destroy -input=false -auto-approve; then
+            if terraform init -input=false && terraform destroy -input=false -auto-approve; then
               exit 0
             fi
             echo "destroy failed (attempt $i)"
