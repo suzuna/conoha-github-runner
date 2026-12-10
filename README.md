@@ -108,6 +108,7 @@ jobs:
     if: always() # build が失敗しても必ず消す
     uses: suzuna/conoha-github-runner/.github/workflows/runner-down.yml@<コミット SHA>
     with:
+      up: ${{ toJSON(needs.up) }} # up の結果と出力をまとめて渡す
       runner_ref: <コミット SHA>
     secrets:
       CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
@@ -140,9 +141,9 @@ gh run view --log-failed -R "$CALLER"   # 失敗したとき
 | `runner_repository` | `suzuna/conoha-github-runner` | Terraform を取ってくるリポジトリ。フォークしたら変える |
 | `runner_ref` | （必須） | `runner_repository` のブランチ・タグ・コミット。`uses` の `@` と同じもの |
 
-down の入力は `runner_repository` と `runner_ref` だけで、up と同じ値を渡す。
+down の入力は `up`、`runner_repository`、`runner_ref` の3つ。`up` には `${{ toJSON(needs.up) }}` を渡す（必須）。`runner_repository` と `runner_ref` は up と同じ値にする。
 
-up の出力 `label` は、そのランナーだけに付くラベル。build の `runs-on` に渡す。
+up の出力 `label` は、そのランナーだけに付くラベル。build の `runs-on` に渡す。もう1つの出力 `name` は down が使うもので、`toJSON(needs.up)` に入る。down はこれを見て、up が立てたサーバーと state を特定する。
 
 ### フレーバーとイメージ
 
@@ -174,14 +175,15 @@ export CONOHAVPS_USER_ID=... CONOHAVPS_PASSWORD=... CONOHAVPS_TENANT_ID=...
 - 呼び出し側のリポジトリは private にすること。public だと、フォークからの PR で自分のサーバーの上で他人のコードが動く
 - 呼び出し側で write 権限を持つ人は、ワークフローを書き換えれば Secrets を取り出せる。この構成はそれを信頼する前提
 - サーバーは build が終わると消える。結果は build の中で外部のストレージなどに送ること
-- 再実行は「Re-run all jobs」を使う。「Re-run failed jobs」だと up が動かず、build がランナーを24時間待つ
+- build が失敗したあとの再実行は「Re-run all jobs」を使う。「Re-run failed jobs」だと up が動かず、build がランナーを24時間待つ
+- down だけが失敗したときは「Re-run failed jobs」でよい。down は、1回目の up が残した state を使って消す
 - 時間課金は1時間単位の切り上げ。数分のジョブでも1時間ぶんかかる
 - ランナーは `runner` ユーザーで動き、sudo は使えない。必要なものは build の中でユーザー権限で入れること（Docker が要るなら `install_docker: true`。docker グループは実質 root）
 - self-hosted でも1ジョブは最大5日、`GITHUB_TOKEN` は最長24時間で失効する
 
 ## サーバーが残ったとき
 
-ワークフローを強制キャンセルしたときや、down が失敗したときは、サーバーが残って課金が続く。残ったものは `gha-<run_id>-<attempt>` という名前で見分けられる。
+ワークフローを強制キャンセルしたときや、down が失敗したときは、サーバーが残って課金が続く。残ったものは `gha-<run_id>-<attempt>` という名前で見分けられる（`<attempt>` は up が動いた回）。down が失敗したときは、まず down だけを再実行してみる。
 
 いちばん簡単なのは、ConoHa のコントロールパネルで、サーバー、ボリューム（`gha-...-boot`）、セキュリティグループの順に消すこと。
 

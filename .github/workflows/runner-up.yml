@@ -1,7 +1,7 @@
 name: runner-up
 
 # ConoHa に使い捨てランナーを1台立て、呼び出し側のリポジトリに登録する。
-# 呼び出し側は outputs.label を runs-on に渡す
+# 呼び出し側は outputs.label を runs-on に渡し、down には toJSON(needs.up) を渡す
 on:
   workflow_call:
     inputs:
@@ -48,6 +48,9 @@ on:
       label:
         description: このランナーだけに付くラベル
         value: ${{ jobs.up.outputs.label }}
+      name:
+        description: サーバーとランナーの名前（down が使う。呼び出し側は down の入力 up に toJSON(needs.up) を渡す）
+        value: ${{ jobs.up.outputs.name }}
 
 permissions:
   contents: read
@@ -58,9 +61,18 @@ jobs:
     timeout-minutes: 30
     outputs:
       label: ${{ steps.names.outputs.label }}
+      name: ${{ steps.names.outputs.name }}
     env:
       NAME: gha-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
+      # 名前は最初に決めて出力する。down だけが再実行されると run_attempt が変わるので、
+      # down は自分で名前を組み立てず、ここで決めたものを受け取る
+      - name: Decide names
+        id: names
+        run: |
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          echo "label=conoha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
       # 呼び出し側ではなく、Terraform とスクリプトがあるこのリポジトリを取る（private なので PAT で）
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,10 +99,6 @@ jobs:
           tar -xzf "$RUNNER_TEMP/age.tgz" -C "$RUNNER_TEMP"
           sudo install -m 0755 "$RUNNER_TEMP/age/age" /usr/local/bin/age
           age --version
-
-      - name: Decide names
-        id: names
-        run: echo "label=conoha-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
 
       # 公式 Provider にデータソースがないので、名前から ID を引く
       - name: Resolve flavor and image IDs
