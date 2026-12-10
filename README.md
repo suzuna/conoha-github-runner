@@ -12,6 +12,14 @@ down  （GitHub-hosted）: サーバーを消す
 
 up と down はこのリポジトリの reusable workflow（`runner-up.yml` / `runner-down.yml`）で、build は呼び出し側が自由に書く。Terraform の state は age で暗号化して up から down へ成果物で受け渡すので、state の置き場（バックエンド）はいらない。
 
+> [!IMPORTANT]
+> `uses:` はブランチやタグではなく、自分でこのリポジトリのコードを読んで信頼できると判断したコミットのフル SHA（40桁）で固定するか、フォークして自分のリポジトリから呼ぶこと。
+>
+> - reusable workflow は呼び出し側のリポジトリの Actions で実行され、`secrets:` で渡した ConoHa の API 認証情報、PAT（Administration: write）、age の秘密鍵をこのリポジトリのコードが扱う
+> - ブランチやタグは指すコミットを後から付け替えられる。`@main` やタグで呼ぶと、このリポジトリに後から入った変更がそのまま上記の認証情報を持って実行される
+> - Terraform とスクリプトは `runner_ref` の ref から checkout するので、`runner_ref` も `uses` と同じ SHA にする
+> - Secrets と実行ログは呼び出し側のリポジトリに残り、このリポジトリには渡らない
+
 ## 必要なもの
 
 - ConoHa VPS（Ver.3.0）のアカウントと API ユーザー
@@ -21,7 +29,7 @@ up と down はこのリポジトリの reusable workflow（`runner-up.yml` / `r
 
 ## セットアップ
 
-ここから先の「呼び出し側」は、ジョブを動かしたいあなたのリポジトリのこと。
+ここから先の「呼び出し側」は、`uses:` でこのリポジトリのワークフローを呼び、ジョブを動かすリポジトリのこと。
 
 ### 1. ConoHa の API ユーザーを作る
 
@@ -57,17 +65,17 @@ age-keygen -o key.txt
 
 `CONOHAVPS_*` は ConoHa 公式 Terraform Provider が読む環境変数と同じ名前。
 
-gh を使う場合は次のとおり。値はコマンドの引数に乗せず、パイプか入力で渡す。
+gh を使う場合は次のとおり。値はコマンドの引数に乗せず、パイプか入力で渡す。`RUNNER_ADMIN_TOKEN` は入力を聞かれるので PAT を貼る。最後の行で Secret 5つと Variable 1つが並べば OK。
 
 ```bash
 CALLER=<owner>/<呼び出し側のリポジトリ>
-printf '%s' "$CONOHAVPS_USER_ID"   | gh secret set CONOHAVPS_USER_ID   -R "$CALLER"
-printf '%s' "$CONOHAVPS_PASSWORD"  | gh secret set CONOHAVPS_PASSWORD  -R "$CALLER"
+printf '%s' "$CONOHAVPS_USER_ID" | gh secret set CONOHAVPS_USER_ID -R "$CALLER"
+printf '%s' "$CONOHAVPS_PASSWORD" | gh secret set CONOHAVPS_PASSWORD -R "$CALLER"
 printf '%s' "$CONOHAVPS_TENANT_ID" | gh secret set CONOHAVPS_TENANT_ID -R "$CALLER"
-gh secret set RUNNER_ADMIN_TOKEN -R "$CALLER"   # 入力を聞かれるので PAT を貼る
+gh secret set RUNNER_ADMIN_TOKEN -R "$CALLER"
 gh secret set AGE_KEY -R "$CALLER" < key.txt
 gh variable set AGE_PUBLIC_KEY -R "$CALLER" --body "$(age-keygen -y key.txt)"
-gh secret list -R "$CALLER"; gh variable list -R "$CALLER"   # Secret 5つと Variable 1つ
+gh secret list -R "$CALLER"; gh variable list -R "$CALLER"
 ```
 
 ## 使い方
@@ -81,6 +89,10 @@ on:
   schedule:
     - cron: "0 15 * * 5"
   workflow_dispatch:
+
+# self-hosted で動く build の GITHUB_TOKEN を、リポジトリのデフォルト権限のままにしない
+permissions:
+  contents: read
 
 jobs:
   up:
@@ -118,15 +130,14 @@ jobs:
       AGE_KEY: ${{ secrets.AGE_KEY }}
 ```
 
-- このリポジトリのワークフローには、あなたの ConoHa と GitHub の認証情報が渡る。`@main` で呼ぶと、こちらの変更がそのまま効く。コミット SHA で固定するか、フォークして自分のリポジトリから呼ぶこと
 - `runner_ref` は、up と down の中で Terraform を取ってくるときの ref。`uses` の `@` と同じものにする。`uses` だけを固定しても Terraform とスクリプトは `runner_ref` から取られるので、省略できないようにしてある
 
-実行は Actions の画面か gh で行う。
+実行は Actions の画面か gh で行う。失敗したときは最後の行でログを見る。
 
 ```bash
 gh workflow run weekly-batch -R "$CALLER"
 gh run watch -R "$CALLER"
-gh run view --log-failed -R "$CALLER"   # 失敗したとき
+gh run view --log-failed -R "$CALLER"
 ```
 
 ### up の入力
