@@ -1,0 +1,16 @@
+version: 2
+
+# 対象はワークフローの Action と Terraform の Provider だけ。
+# ランナー本体（terraform/variables.tf の runner_version / runner_sha256）、
+# actionlint（check.yml の ACTIONLINT_VERSION）、
+# age（runner-up.yml / runner-down.yml の AGE_VERSION / AGE_SHA256）は対象外なので、手で上げる
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: terraform
+    directory: /terraform
+    schedule:
+      interval: weekly

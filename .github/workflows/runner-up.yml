@@ -1,0 +1,164 @@
+name: runner-up
+
+# ConoHa に使い捨てランナーを1台立て、呼び出し側のリポジトリに登録する。
+# 呼び出し側は outputs.label を runs-on に渡す
+on:
+  workflow_call:
+    inputs:
+      age_public_key:
+        description: state の暗号化に使う age の公開鍵（呼び出し側の vars.AGE_PUBLIC_KEY を渡す）
+        type: string
+        required: true
+      runner_repository:
+        description: このワークフローと Terraform があるリポジトリ（フォークしたら変える）
+        type: string
+        default: suzuna/conoha-github-runner
+      runner_ref:
+        description: runner_repository のどのブランチ・タグ・コミットを使うか（uses の @ と合わせる）
+        type: string
+        default: main
+      flavor:
+        description: フレーバー名（g2l-t-c2m1 = 1GB, g2l-t-c3m2 = 2GB, g2l-t-c4m4 = 4GB）
+        type: string
+        default: g2l-t-c2m1
+      image:
+        description: イメージ名
+        type: string
+        default: vmi-ubuntu-26.04-amd64
+      volume_size:
+        description: ブートボリュームのサイズ（GB）
+        type: number
+        default: 100
+      install_docker:
+        description: Docker を入れるか
+        type: boolean
+        default: false
+    # secrets: inherit は同じ organization / enterprise の中でしか使えないので、明示的に受け取る
+    secrets:
+      CONOHAVPS_USER_ID:
+        required: true
+      CONOHAVPS_PASSWORD:
+        required: true
+      CONOHAVPS_TENANT_ID:
+        required: true
+      RUNNER_ADMIN_TOKEN:
+        description: 呼び出し側の Administration（write）と、runner_repository の Contents（read）を持つ PAT
+        required: true
+    outputs:
+      label:
+        description: このランナーだけに付くラベル
+        value: ${{ jobs.up.outputs.label }}
+
+permissions:
+  contents: read
+
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      label: ${{ steps.names.outputs.label }}
+    env:
+      # Secret の名前は、ConoHa 公式 Provider と scripts/conoha-ids.sh が読む環境変数の名前と同じにしてある
+      CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
+      CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
+      CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
+      NAME: gha-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      # 呼び出し側ではなく、Terraform とスクリプトがあるこのリポジトリを取る（private なので PAT で）
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.runner_repository }}
+          ref: ${{ inputs.runner_ref }}
+          token: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
+      # apt の age は古く（Ubuntu 26.04 で 1.2.1）、age1pq1... の耐量子鍵を読めない（1.3.0 から対応）。
+      # age 1.4.0 以降の age-keygen は最初から耐量子鍵を作るので、リリースから入れる
+      - name: Install age
+        env:
+          AGE_VERSION: 1.4.0
+          AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/age.tgz" \
+            "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-amd64.tar.gz"
+          echo "${AGE_SHA256}  $RUNNER_TEMP/age.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/age.tgz" -C "$RUNNER_TEMP"
+          sudo install -m 0755 "$RUNNER_TEMP/age/age" /usr/local/bin/age
+          age --version
+
+      - name: Decide names
+        id: names
+        run: echo "label=conoha-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+
+      # 公式 Provider にデータソースがないので、名前から ID を引く
+      - name: Resolve flavor and image IDs
+        id: ids
+        env:
+          FLAVOR: ${{ inputs.flavor }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          # echo の中で直接呼ぶと失敗を見逃すので、いったん変数に受ける
+          flavor_id=$(./scripts/conoha-ids.sh resolve flavor "$FLAVOR")
+          image_id=$(./scripts/conoha-ids.sh resolve image "$IMAGE")
+          echo "flavor_id=$flavor_id" >> "$GITHUB_OUTPUT"
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+
+      # ランナーは呼び出し側のリポジトリ（github.repository）に登録する。
+      # 登録トークンは同じステップの中で使い切る（outputs に載せない）
+      - name: terraform apply
+        working-directory: terraform
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          TF_VAR_name: ${{ env.NAME }}
+          TF_VAR_flavor_id: ${{ steps.ids.outputs.flavor_id }}
+          TF_VAR_image_id: ${{ steps.ids.outputs.image_id }}
+          TF_VAR_volume_size: ${{ inputs.volume_size }}
+          TF_VAR_install_docker: ${{ inputs.install_docker }}
+          TF_VAR_repo_url: ${{ github.server_url }}/${{ github.repository }}
+          TF_VAR_runner_labels: '["${{ steps.names.outputs.label }}"]'
+        run: |
+          token=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runners/registration-token" --jq .token)
+          echo "::add-mask::$token"
+          export TF_VAR_registration_token="$token"
+          terraform init -input=false
+          terraform apply -input=false -auto-approve
+
+      # apply が途中で失敗しても、作りかけを down で消せるように state を残す
+      - name: Encrypt state
+        id: encrypt
+        if: always()
+        env:
+          AGE_PUBLIC_KEY: ${{ inputs.age_public_key }}
+        run: |
+          if [ -f terraform/terraform.tfstate ]; then
+            age -r "$AGE_PUBLIC_KEY" -o tfstate.age terraform/terraform.tfstate
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.encrypt.outputs.exists == 'true'
+        with:
+          name: tfstate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tfstate.age
+          retention-days: 1
+          if-no-files-found: error
+
+      # セットアップが失敗したまま build が最長24時間キューで待ち、課金が続くのを防ぐ
+      - name: Wait for runner to come online
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+        run: |
+          for _ in $(seq 1 60); do
+            status=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runners?name=${NAME}" --jq '.runners[0].status // ""')
+            if [ "$status" = "online" ]; then
+              echo "runner ${NAME} is online"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::runner ${NAME} did not come online within 10 minutes"
+          exit 1

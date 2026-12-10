@@ -1,0 +1,111 @@
+name: runner-down
+
+# runner-up で立てたサーバーを消す。呼び出し側のジョブに if: always() を付けること
+on:
+  workflow_call:
+    inputs:
+      runner_repository:
+        description: このワークフローと Terraform があるリポジトリ（フォークしたら変える）
+        type: string
+        default: suzuna/conoha-github-runner
+      runner_ref:
+        description: runner_repository のどのブランチ・タグ・コミットを使うか（uses の @ と合わせる）
+        type: string
+        default: main
+    # secrets: inherit は同じ organization / enterprise の中でしか使えないので、明示的に受け取る
+    secrets:
+      CONOHAVPS_USER_ID:
+        required: true
+      CONOHAVPS_PASSWORD:
+        required: true
+      CONOHAVPS_TENANT_ID:
+        required: true
+      RUNNER_ADMIN_TOKEN:
+        description: runner_repository の Contents（read）を持つ PAT（checkout に使う）
+        required: true
+      AGE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  down:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Secret の名前は、ConoHa 公式 Provider と scripts/conoha-ids.sh が読む環境変数の名前と同じにしてある
+      CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
+      CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
+      CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
+    steps:
+      # 呼び出し側ではなく、Terraform があるこのリポジトリを取る（private なので PAT で）
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.runner_repository }}
+          ref: ${{ inputs.runner_ref }}
+          token: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+
+      - uses: actions/download-artifact@v8
+        id: download
+        continue-on-error: true
+        with:
+          name: tfstate-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: No state
+        if: steps.download.outcome != 'success'
+        run: echo "::warning::state が見つからないので何も消さない（up が apply の前に失敗した場合はこれで正しい）"
+
+      - uses: hashicorp/setup-terraform@v4
+        if: steps.download.outcome == 'success'
+        with:
+          terraform_wrapper: false
+
+      # apt の age は古く（Ubuntu 26.04 で 1.2.1）、耐量子鍵（AGE-SECRET-KEY-PQ-1...）を読めない（1.3.0 から対応）。
+      # runner-up.yml と同じバージョンをリリースから入れる
+      - name: Install age
+        if: steps.download.outcome == 'success'
+        env:
+          AGE_VERSION: 1.4.0
+          AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/age.tgz" \
+            "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-amd64.tar.gz"
+          echo "${AGE_SHA256}  $RUNNER_TEMP/age.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/age.tgz" -C "$RUNNER_TEMP"
+          sudo install -m 0755 "$RUNNER_TEMP/age/age" /usr/local/bin/age
+          age --version
+
+      - name: Decrypt state
+        if: steps.download.outcome == 'success'
+        env:
+          AGE_KEY: ${{ secrets.AGE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$AGE_KEY" > "$RUNNER_TEMP/key.txt"
+          age -d -i "$RUNNER_TEMP/key.txt" -o terraform/terraform.tfstate tfstate.age
+          rm "$RUNNER_TEMP/key.txt"
+
+      # サーバーの削除は完了を待たずに返るので、続く削除が失敗したらやり直す
+      - name: terraform destroy
+        if: steps.download.outcome == 'success'
+        working-directory: terraform
+        env:
+          # destroy では使われないが、必須の変数なので仮の値を入れる
+          TF_VAR_name: gha-${{ github.run_id }}-${{ github.run_attempt }}
+          TF_VAR_flavor_id: unused
+          TF_VAR_image_id: unused
+          TF_VAR_repo_url: unused
+          TF_VAR_registration_token: unused
+          TF_VAR_runner_labels: '["unused"]'
+        run: |
+          terraform init -input=false
+          for i in 1 2 3; do
+            if terraform destroy -input=false -auto-approve; then
+              exit 0
+            fi
+            echo "destroy failed (attempt $i)"
+            sleep 30
+          done
+          echo "::error::destroy に失敗した。ConoHa の管理画面で ${TF_VAR_name} のサーバー・ボリューム・セキュリティグループを消すこと"
+          exit 1

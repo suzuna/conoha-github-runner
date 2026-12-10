@@ -1,0 +1,37 @@
+#!/bin/bash
+# ログは /var/log/cloud-init-output.log に出る
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get -o DPkg::Lock::Timeout=300 update
+apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends ca-certificates curl git jq tar
+
+# sudo は付けない
+useradd --create-home --shell /bin/bash runner
+
+%{ if install_docker ~}
+curl -fsSL https://get.docker.com | sh
+usermod -aG docker runner
+
+%{ endif ~}
+install -d -o runner -g runner /opt/actions-runner
+cd /opt/actions-runner
+
+curl -fsSL -o /tmp/runner.tgz \
+  "https://github.com/actions/runner/releases/download/v${runner_version}/actions-runner-linux-x64-${runner_version}.tar.gz"
+echo "${runner_sha256}  /tmp/runner.tgz" | sha256sum -c -
+runuser -u runner -- tar xzf /tmp/runner.tgz
+rm /tmp/runner.tgz
+
+# 新しい OS では未対応で失敗することがあるので、失敗しても先へ進む
+./bin/installdependencies.sh || echo "installdependencies.sh failed; continuing"
+
+# config.sh は root では動かない。svc.sh は root で動かし、実行ユーザーを引数で渡す
+runuser -u runner -- ./config.sh --unattended --ephemeral \
+  --url "${repo_url}" \
+  --token "${registration_token}" \
+  --name "${runner_name}" \
+  --labels "${runner_labels}"
+
+./svc.sh install runner
+./svc.sh start
