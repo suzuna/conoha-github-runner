@@ -206,7 +206,7 @@ terraform destroy -var name=gha-<run_id>-<attempt> -var flavor_id=x -var image_i
 - フォーク先が private なら、次の2つも必要
   - PAT に、フォーク先の Contents の Read-only を足す（up / down が Terraform を checkout するため）
   - フォーク先の Settings → Actions → General → Access で、自分の他のリポジトリからの利用を許可する
-- PR と main への push で `check`（terraform fmt / validate、shellcheck、actionlint）が走る
+- PR と main への push で `check`（terraform fmt / validate、shellcheck、actionlint）が走る。user_data のテンプレートも、仮の値で展開して shellcheck にかける
 - Terraform や user_data を変えたら、呼び出し側の `uses` の `@` と `runner_ref` をそのブランチにして、実際に動かして確かめる
 
 Dependabot は Action と Provider だけを上げる。次は手で上げる。

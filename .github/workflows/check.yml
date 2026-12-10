@@ -33,6 +33,19 @@ jobs:
 
       - run: terraform validate
 
+      # user_data は root で動くシェルだが、テンプレートのままでは shellcheck にかけられない。
+      # 仮の値で展開して（Docker を入れる場合と入れない場合の両方）、shellcheck にかける
+      - name: shellcheck user_data
+        working-directory: tests/render-user-data
+        run: |
+          terraform fmt -check -diff
+          terraform init -input=false
+          for docker in true false; do
+            terraform apply -input=false -auto-approve -var "install_docker=${docker}" > /dev/null
+            terraform output -raw user_data > "$RUNNER_TEMP/user_data_${docker}.sh"
+            shellcheck "$RUNNER_TEMP/user_data_${docker}.sh"
+          done
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
