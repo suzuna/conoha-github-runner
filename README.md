@@ -1,8 +1,8 @@
 # conoha-github-runner
 
-GitHub Actions のジョブ1つのために ConoHa VPS のサーバーを Terraform で1台立て、self-hosted runner として動かし、終わったら消す reusable workflow です。サーバーは時間課金なので、動いているあいだのぶんだけ払えば済みます。
+GitHub Actions のジョブ1つのために ConoHa VPS のサーバーを Terraform で1台立て、self-hosted runner として動かし、終わったら消す reusable workflow。サーバーは時間課金なので、動いているあいだのぶんだけ払えば済む。
 
-GitHub-hosted の6時間制限を超える長いジョブや、無料枠を食いたくない重いジョブを、自分のリポジトリから呼んで動かす用途を想定しています。
+GitHub-hosted の6時間制限を超える長いジョブや、無料枠を食いたくない重いジョブを、自分のリポジトリから呼んで動かす用途を想定している。
 
 ```
 up    （GitHub-hosted）: サーバーを作り、呼び出し側のリポジトリにランナーを登録し、オンラインになるまで待つ
@@ -10,7 +10,7 @@ build （self-hosted） : ConoHa のサーバーの上で本処理を動かす
 down  （GitHub-hosted）: サーバーを消す
 ```
 
-up と down はこのリポジトリの reusable workflow（`runner-up.yml` / `runner-down.yml`）で、build は呼び出し側が自由に書きます。Terraform の state は age で暗号化して up から down へ成果物で受け渡すので、state の置き場（バックエンド）はいりません。
+up と down はこのリポジトリの reusable workflow（`runner-up.yml` / `runner-down.yml`）で、build は呼び出し側が自由に書く。Terraform の state は age で暗号化して up から down へ成果物で受け渡すので、state の置き場（バックエンド）はいらない。
 
 ## 必要なもの
 
@@ -21,18 +21,18 @@ up と down はこのリポジトリの reusable workflow（`runner-up.yml` / `r
 
 ## セットアップ
 
-ここから先の「呼び出し側」は、ジョブを動かしたいあなたのリポジトリのことです。
+ここから先の「呼び出し側」は、ジョブを動かしたいあなたのリポジトリのこと。
 
 ### 1. ConoHa の API ユーザーを作る
 
-コントロールパネルの「VPS」→「API」→「+ ユーザー」で作り、同じ画面でユーザー ID、パスワード、テナント ID を控えます。使うのはユーザー名ではなくユーザー ID です。
+コントロールパネルの「VPS」→「API」→「+ ユーザー」で作り、同じ画面でユーザー ID、パスワード、テナント ID を控える。使うのはユーザー名ではなくユーザー ID。
 
 ### 2. PAT を作る
 
-GitHub の Settings → Developer settings → Personal access tokens → Fine-grained tokens で作ります。
+GitHub の Settings → Developer settings → Personal access tokens → Fine-grained tokens で作る。
 
 - Repository access：呼び出し側のリポジトリ
-- Repository permissions：Administration を Read and write（ランナーの登録トークンを取るため。`GITHUB_TOKEN` では取れません）
+- Repository permissions：Administration を Read and write（ランナーの登録トークンを取るため。`GITHUB_TOKEN` では取れない）
 
 ### 3. age の鍵を作る
 
@@ -40,11 +40,11 @@ GitHub の Settings → Developer settings → Personal access tokens → Fine-g
 age-keygen -o key.txt
 ```
 
-`key.txt` はパスワードマネージャーなどに保管してください。down が失敗したときに、手で state を復号して消すのに使います（GitHub に登録した Secret は読み出せません）。
+`key.txt` はパスワードマネージャーなどに保管しておく。down が失敗したときに、手で state を復号して消すのに使う（GitHub に登録した Secret は読み出せない）。
 
 ### 4. 呼び出し側に Secrets と Variable を登録する
 
-呼び出し側のリポジトリの Settings → Secrets and variables → Actions に登録します。
+呼び出し側のリポジトリの Settings → Secrets and variables → Actions に登録する。
 
 | 名前 | 種類 | 値 |
 |---|---|---|
@@ -55,9 +55,9 @@ age-keygen -o key.txt
 | `AGE_KEY` | Secret | `key.txt` の中身 |
 | `AGE_PUBLIC_KEY` | Variable | `age1` で始まる公開鍵（`age-keygen -y key.txt` で表示される） |
 
-`CONOHAVPS_*` は ConoHa 公式 Terraform Provider が読む環境変数と同じ名前です。
+`CONOHAVPS_*` は ConoHa 公式 Terraform Provider が読む環境変数と同じ名前。
 
-gh を使う場合は次のとおりです。値はコマンドの引数に乗せず、パイプか入力で渡します。
+gh を使う場合は次のとおり。値はコマンドの引数に乗せず、パイプか入力で渡す。
 
 ```bash
 CALLER=<owner>/<呼び出し側のリポジトリ>
@@ -72,7 +72,7 @@ gh secret list -R "$CALLER"; gh variable list -R "$CALLER"   # Secret 5つと Va
 
 ## 使い方
 
-呼び出し側のリポジトリに、up / build / down の3ジョブを持つワークフローを置きます。
+呼び出し側のリポジトリに、up / build / down の3ジョブを持つワークフローを置く。
 
 ```yaml
 name: weekly-batch
@@ -117,10 +117,10 @@ jobs:
       AGE_KEY: ${{ secrets.AGE_KEY }}
 ```
 
-- このリポジトリのワークフローには、あなたの ConoHa と GitHub の認証情報が渡ります。`@main` で呼ぶと、こちらの変更がそのまま効きます。コミット SHA で固定するか、フォークして自分のリポジトリから呼んでください
-- `runner_ref` は、up と down の中で Terraform を取ってくるときの ref です。`uses` の `@` と同じものにしてください
+- このリポジトリのワークフローには、あなたの ConoHa と GitHub の認証情報が渡る。`@main` で呼ぶと、こちらの変更がそのまま効く。コミット SHA で固定するか、フォークして自分のリポジトリから呼ぶこと
+- `runner_ref` は、up と down の中で Terraform を取ってくるときの ref。`uses` の `@` と同じものにする
 
-実行は Actions の画面か gh で行います。
+実行は Actions の画面か gh で行う。
 
 ```bash
 gh workflow run weekly-batch -R "$CALLER"
@@ -140,13 +140,13 @@ gh run view --log-failed -R "$CALLER"   # 失敗したとき
 | `runner_repository` | `suzuna/conoha-github-runner` | Terraform を取ってくるリポジトリ。フォークしたら変える |
 | `runner_ref` | `main` | `runner_repository` のブランチ・タグ・コミット |
 
-down の入力は `runner_repository` と `runner_ref` だけで、up と同じ値を渡します。
+down の入力は `runner_repository` と `runner_ref` だけで、up と同じ値を渡す。
 
-up の出力 `label` は、そのランナーだけに付くラベルです。build の `runs-on` に渡します。
+up の出力 `label` は、そのランナーだけに付くラベル。build の `runs-on` に渡す。
 
 ### フレーバーとイメージ
 
-`flavor` と `image` は名前で指定します（ID は up の中で `scripts/conoha-ids.sh` が引きます）。Linux の主なフレーバーは次のとおりです（2026年12月時点）。
+`flavor` と `image` は名前で指定する（ID は up の中で `scripts/conoha-ids.sh` が引く）。Linux の主なフレーバーは次のとおり（2026年12月時点）。
 
 | プラン | `flavor` | コア | メモリ |
 |---|---|---|---|
@@ -159,10 +159,10 @@ up の出力 `label` は、そのランナーだけに付くラベルです。bu
 | 24GB | `g2l-t-c8m24` | 8 | 24 GB |
 | 32GB | `g2l-t-c12m32` | 12 | 32 GB |
 
-- `g2l-t-` で始まるものを使ってください。同じ大きさの `g2l-p-` は、API でのサーバー作成で拒否されるという報告があります
-- 512MB（`g2l-t-c1m512`）は Ubuntu の最低メモリ（1GB）に届かないので使えないと思われます
+- `g2l-t-` で始まるものを使う。同じ大きさの `g2l-p-` は、API でのサーバー作成で拒否されるという報告がある
+- 512MB（`g2l-t-c1m512`）は Ubuntu の最低メモリ（1GB）に届かないので使えないと思われる
 
-今使えるフレーバーとイメージの一覧は、このリポジトリを clone してスクリプトで確かめられます。
+今使えるフレーバーとイメージの一覧は、このリポジトリを clone してスクリプトで確かめられる。
 
 ```bash
 export CONOHAVPS_USER_ID=... CONOHAVPS_PASSWORD=... CONOHAVPS_TENANT_ID=...
@@ -171,21 +171,21 @@ export CONOHAVPS_USER_ID=... CONOHAVPS_PASSWORD=... CONOHAVPS_TENANT_ID=...
 
 ## 注意
 
-- 呼び出し側のリポジトリは private にしてください。public だと、フォークからの PR で自分のサーバーの上で他人のコードが動きます
-- 呼び出し側で write 権限を持つ人は、ワークフローを書き換えれば Secrets を取り出せます。この構成はそれを信頼する前提です
-- サーバーは build が終わると消えます。結果は build の中で外部のストレージなどに送ってください
-- 再実行は「Re-run all jobs」を使ってください。「Re-run failed jobs」だと up が動かず、build がランナーを24時間待ちます
-- 時間課金は1時間単位の切り上げです。数分のジョブでも1時間ぶんかかります
-- ランナーは `runner` ユーザーで動き、sudo は使えません。必要なものは build の中でユーザー権限で入れてください（Docker が要るなら `install_docker: true`。docker グループは実質 root です）
-- self-hosted でも1ジョブは最大5日、`GITHUB_TOKEN` は最長24時間で失効します
+- 呼び出し側のリポジトリは private にすること。public だと、フォークからの PR で自分のサーバーの上で他人のコードが動く
+- 呼び出し側で write 権限を持つ人は、ワークフローを書き換えれば Secrets を取り出せる。この構成はそれを信頼する前提
+- サーバーは build が終わると消える。結果は build の中で外部のストレージなどに送ること
+- 再実行は「Re-run all jobs」を使う。「Re-run failed jobs」だと up が動かず、build がランナーを24時間待つ
+- 時間課金は1時間単位の切り上げ。数分のジョブでも1時間ぶんかかる
+- ランナーは `runner` ユーザーで動き、sudo は使えない。必要なものは build の中でユーザー権限で入れること（Docker が要るなら `install_docker: true`。docker グループは実質 root）
+- self-hosted でも1ジョブは最大5日、`GITHUB_TOKEN` は最長24時間で失効する
 
 ## サーバーが残ったとき
 
-ワークフローを強制キャンセルしたときや、down が失敗したときは、サーバーが残って課金が続きます。残ったものは `gha-<run_id>-<attempt>` という名前で見分けられます。
+ワークフローを強制キャンセルしたときや、down が失敗したときは、サーバーが残って課金が続く。残ったものは `gha-<run_id>-<attempt>` という名前で見分けられる。
 
-いちばん簡単なのは、ConoHa のコントロールパネルで、サーバー、ボリューム（`gha-...-boot`）、セキュリティグループの順に消すことです。
+いちばん簡単なのは、ConoHa のコントロールパネルで、サーバー、ボリューム（`gha-...-boot`）、セキュリティグループの順に消すこと。
 
-Terraform で消す場合は、実行から1日以内（成果物の保存期間）に次のようにします。このリポジトリを clone したフォルダで実行してください。
+Terraform で消す場合は、実行から1日以内（成果物の保存期間）に次のようにする。このリポジトリを clone したフォルダで実行する。
 
 ```bash
 gh run download <run_id> -R "$CALLER" -n tfstate-<run_id>-<attempt>
@@ -196,18 +196,18 @@ terraform destroy -var name=gha-<run_id>-<attempt> -var flavor_id=x -var image_i
   -var repo_url=x -var registration_token=x -var 'runner_labels=["x"]'
 ```
 
-ジョブを処理しないまま消えたランナーの登録は、1日たつと GitHub 側で自動的に消えます。
+ジョブを処理しないまま消えたランナーの登録は、1日たつと GitHub 側で自動的に消える。
 
 ## フォークして変えるとき
 
-- 呼び出し側の `uses` と、up / down の `runner_repository` をフォーク先に変えてください
-- フォーク先が private なら、次の2つも必要です
+- 呼び出し側の `uses` と、up / down の `runner_repository` をフォーク先に変える
+- フォーク先が private なら、次の2つも必要
   - PAT に、フォーク先の Contents の Read-only を足す（up / down が Terraform を checkout するため）
   - フォーク先の Settings → Actions → General → Access で、自分の他のリポジトリからの利用を許可する
-- PR と main への push で `check`（terraform fmt / validate、shellcheck、actionlint）が走ります
-- Terraform や user_data を変えたら、呼び出し側の `uses` の `@` と `runner_ref` をそのブランチにして、実際に動かして確かめてください
+- PR と main への push で `check`（terraform fmt / validate、shellcheck、actionlint）が走る
+- Terraform や user_data を変えたら、呼び出し側の `uses` の `@` と `runner_ref` をそのブランチにして、実際に動かして確かめる
 
-Dependabot は Action と Provider だけを上げます。次は手で上げてください。
+Dependabot は Action と Provider だけを上げる。次は手で上げる。
 
 | もの | 場所 | いつ |
 |---|---|---|
@@ -215,7 +215,7 @@ Dependabot は Action と Provider だけを上げます。次は手で上げて
 | age | `runner-up.yml` / `runner-down.yml` の `AGE_VERSION` / `AGE_SHA256` | 新しい版が出たら |
 | actionlint | `check.yml` の `ACTIONLINT_VERSION` | 新しい版が出たら |
 
-チェックサムは GitHub の Releases API で取れます。
+チェックサムは GitHub の Releases API で取れる。
 
 ```bash
 gh api repos/actions/runner/releases/latest \
