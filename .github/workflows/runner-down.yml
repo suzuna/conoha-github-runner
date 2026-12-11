@@ -25,7 +25,7 @@ on:
       CONOHAVPS_TENANT_ID:
         required: true
       RUNNER_ADMIN_TOKEN:
-        description: runner_repository の Contents（read）を持つ PAT（checkout に使う）
+        description: runner_repository が private ならその Contents（read）を持つ PAT（checkout に使う。public なら権限は要らない）
         required: true
       AGE_KEY:
         required: true
@@ -50,7 +50,7 @@ jobs:
           echo "name=${name}" >> "$GITHUB_OUTPUT"
           echo "state_artifact=tfstate-${name#gha-}" >> "$GITHUB_OUTPUT"
 
-      # 呼び出し側ではなく、Terraform があるこのリポジトリを取る（private なので PAT で）
+      # 呼び出し側ではなく、Terraform があるこのリポジトリを取る（runner_repository が private なら PAT が要る。public なら要らない）
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.runner_repository }}

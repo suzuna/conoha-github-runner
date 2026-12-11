@@ -42,7 +42,7 @@ on:
       CONOHAVPS_TENANT_ID:
         required: true
       RUNNER_ADMIN_TOKEN:
-        description: 呼び出し側の Administration（write）と、runner_repository の Contents（read）を持つ PAT
+        description: 呼び出し側の Administration（write）と、runner_repository が private ならその Contents（read）を持つ PAT
         required: true
     outputs:
       label:
@@ -73,7 +73,7 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "label=conoha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
 
-      # 呼び出し側ではなく、Terraform とスクリプトがあるこのリポジトリを取る（private なので PAT で）
+      # 呼び出し側ではなく、Terraform とスクリプトがあるこのリポジトリを取る（runner_repository が private なら PAT が要る。public なら要らない）
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.runner_repository }}

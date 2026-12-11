@@ -110,10 +110,10 @@ jobs:
   build:
     needs: up
     runs-on: [self-hosted, "${{ needs.up.outputs.label }}"]
-    timeout-minutes: 900 # デフォルトは360分。長いジョブでは必ず書く
+    timeout-minutes: 900 # ジョブの実行時間より長くする（超えると途中で打ち切られる）。デフォルトは360分
     steps:
       - uses: actions/checkout@v7
-      - run: ./run-batch.sh
+      - run: ./run-batch.sh # 動かしたいスクリプト（呼び出し側のリポジトリにあるもの）
 
   down:
     needs: [up, build]
@@ -147,7 +147,7 @@ gh run view --log-failed -R "$CALLER"
 | `age_public_key` | （必須） | state を暗号化する age の公開鍵 |
 | `flavor` | `g2l-t-c2m1` | フレーバー名（下の表） |
 | `image` | `vmi-ubuntu-26.04-amd64` | イメージ名 |
-| `volume_size` | `100` | ブートボリュームの大きさ（GB）。100 / 200 / 500 |
+| `volume_size` | `100` | ブートボリュームの大きさ（GB）。100 / 200 / 500（512MB プランは 30） |
 | `install_docker` | `false` | Docker を入れるか |
 | `runner_repository` | `suzuna/conoha-github-runner` | Terraform を取ってくるリポジトリ。フォークしたら変える |
 | `runner_ref` | （必須） | `runner_repository` のブランチ・タグ・コミット。`uses` の `@` と同じもの |
@@ -172,7 +172,7 @@ up の出力 `label` は、そのランナーだけに付くラベル。build �
 | 32GB | `g2l-t-c12m32` | 12 | 32 GB |
 
 - `g2l-t-` で始まるものを使う。同じ大きさの `g2l-p-` は、API でのサーバー作成で拒否されるという報告がある
-- 512MB（`g2l-t-c1m512`）は Ubuntu の最低メモリ（1GB）に届かないので使えないと思われる
+- 512MB（`g2l-t-c1m512`）は Ubuntu の最低メモリ（1GB）に届かないので、Ubuntu では使えないと思われる。Debian（`vmi-debian-13.5-amd64` など）なら API でサーバーを作れるという報告がある（このランナーでの動作は未確認）。そのときは `volume_size` を 30 にする
 
 今使えるフレーバーとイメージの一覧は、このリポジトリを clone してスクリプトで確かめられる。
 
