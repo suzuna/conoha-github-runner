@@ -24,7 +24,7 @@ up と down はこのリポジトリの reusable workflow（`runner-up.yml` / `r
 
 - ConoHa VPS（Ver.3.0）のアカウントと API ユーザー
 - GitHub の Fine-grained PAT（ランナーの登録用）
-- [age](https://github.com/FiloSottile/age)（state の暗号化用。手元で鍵を作るときだけ使う）
+- [age](https://github.com/FiloSottile/age) 1.3.0 以上（state の暗号化用。手元では鍵を作るときと、手で state を復号するときに使う。`age-keygen` で作る耐量子鍵は、それより古い age では読めない。apt の age は古いことがある）
 - ランナーを登録する、呼び出し側の private リポジトリ
 
 ## セットアップ
