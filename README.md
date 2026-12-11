@@ -120,7 +120,7 @@ jobs:
     if: always() # build が失敗しても必ず消す
     uses: suzuna/conoha-github-runner/.github/workflows/runner-down.yml@<コミット SHA>
     with:
-      up: ${{ toJSON(needs.up) }} # up の結果と出力をまとめて渡す
+      name: ${{ needs.up.outputs.name }} # down が消すものを特定するのに使う
       runner_ref: <コミット SHA>
     secrets:
       CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
@@ -152,9 +152,9 @@ gh run view --log-failed -R "$CALLER"
 | `runner_repository` | `suzuna/conoha-github-runner` | Terraform を取ってくるリポジトリ。フォークしたら変える |
 | `runner_ref` | （必須） | `runner_repository` のブランチ・タグ・コミット。`uses` の `@` と同じもの |
 
-down の入力は `up`、`runner_repository`、`runner_ref` の3つ。`up` には `${{ toJSON(needs.up) }}` を渡す（必須）。`runner_repository` と `runner_ref` は up と同じ値にする。
+down の入力は `name`、`runner_repository`、`runner_ref` の3つ。`name` には up の出力 `name` をそのまま渡す（必須）。`runner_repository` と `runner_ref` は up と同じ値にする。
 
-up の出力 `label` は、そのランナーだけに付くラベル。build の `runs-on` に渡す。もう1つの出力 `name` は down が使うもので、`toJSON(needs.up)` に入る。down はこれを見て、up が立てたサーバーと state を特定する。
+up の出力 `label` は、そのランナーだけに付くラベル。build の `runs-on` に渡す。もう1つの出力 `name` は、down の入力 `name` に渡す。down はこれを見て、up が立てたサーバーと state を特定する。
 
 ### フレーバーとイメージ
 

@@ -1,7 +1,7 @@
 name: runner-up
 
 # ConoHa に使い捨てランナーを1台立て、呼び出し側のリポジトリに登録する。
-# 呼び出し側は outputs.label を runs-on に渡し、down には toJSON(needs.up) を渡す
+# 呼び出し側は outputs.label を runs-on に渡し、down には outputs.name を渡す
 on:
   workflow_call:
     inputs:
@@ -49,7 +49,7 @@ on:
         description: このランナーだけに付くラベル
         value: ${{ jobs.up.outputs.label }}
       name:
-        description: サーバーとランナーの名前（down が使う。呼び出し側は down の入力 up に toJSON(needs.up) を渡す）
+        description: サーバーとランナーの名前（down が使う。呼び出し側は down の入力 name に渡す）
         value: ${{ jobs.up.outputs.name }}
 
 permissions:
