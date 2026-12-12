@@ -4,8 +4,8 @@ name: runner-down
 on:
   workflow_call:
     inputs:
-      name:
-        description: up の出力 name。呼び出し側で needs.up.outputs.name を渡す
+      resources:
+        description: up の出力 resources（作ったリソースの ID）。呼び出し側で needs.up.outputs.resources を渡す
         type: string
         required: true
       runner_repository:
@@ -27,8 +27,6 @@ on:
       RUNNER_ADMIN_TOKEN:
         description: runner_repository が private ならその Contents（read）を持つ PAT（checkout に使う。public なら権限は要らない）
         required: true
-      AGE_KEY:
-        required: true
 
 permissions:
   contents: read
@@ -38,20 +36,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # 名前は up が決めたものを受け取る。down だけが再実行されると run_attempt が変わり、
-      # ここで組み立てると1回目の up が作ったものを見つけられない
-      - name: Decide names
-        id: names
+      # 消すものは、up が state から取り出して渡した ID で決める。名前では探さない
+      # （down だけを再実行しても、1回目の up の出力がそのまま渡ってくる）
+      - name: Read resources
+        id: res
         env:
-          UP_NAME: ${{ inputs.name }}
+          RESOURCES: ${{ inputs.resources }}
         run: |
-          # up の出力を受け取れなかったときは、同じ回の up が付けたはずの名前を使う
-          name="${UP_NAME:-gha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}}"
-          echo "name=${name}" >> "$GITHUB_OUTPUT"
-          echo "state_artifact=tfstate-${name#gha-}" >> "$GITHUB_OUTPUT"
+          # up がジョブの最初のほうで落ちると、空で渡ってくる
+          [ -n "$RESOURCES" ] || RESOURCES='{}'
+          count=$(jq -r '.ids // {} | length' <<<"$RESOURCES")
+          {
+            echo "count=${count}"
+            echo "name=$(jq -r '.name // ""' <<<"$RESOURCES")"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$count" -eq 0 ]; then
+            echo "::warning::消すリソースの ID がないので何も消さない（up が apply の前に失敗した場合はこれで正しい）"
+          fi
 
       # 呼び出し側ではなく、Terraform があるこのリポジトリを取る（runner_repository が private なら PAT が要る。public なら要らない）
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.res.outputs.count != '0'
         with:
           repository: ${{ inputs.runner_repository }}
           ref: ${{ inputs.runner_ref }}
@@ -59,50 +64,16 @@ jobs:
           # PAT を .git/config に残さない（後続のステップから読めないようにする）
           persist-credentials: false
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        id: download
-        continue-on-error: true
-        with:
-          name: ${{ steps.names.outputs.state_artifact }}
-
-      - name: No state
-        if: steps.download.outcome != 'success'
-        run: echo "::warning::state が見つからないので何も消さない（up が apply の前に失敗した場合はこれで正しい）"
-
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        if: steps.download.outcome == 'success'
+        if: steps.res.outputs.count != '0'
         with:
           terraform_wrapper: false
 
-      # apt の age は古く（Ubuntu 26.04 で 1.2.1）、耐量子鍵（AGE-SECRET-KEY-PQ-1...）を読めない（1.3.0 から対応）。
-      # runner-up.yml と同じバージョンをリリースから入れる
-      - name: Install age
-        if: steps.download.outcome == 'success'
-        env:
-          AGE_VERSION: 1.4.0
-          AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/age.tgz" \
-            "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-amd64.tar.gz"
-          echo "${AGE_SHA256}  $RUNNER_TEMP/age.tgz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/age.tgz" -C "$RUNNER_TEMP"
-          sudo install -m 0755 "$RUNNER_TEMP/age/age" /usr/local/bin/age
-          age --version
-
-      - name: Decrypt state
-        if: steps.download.outcome == 'success'
-        env:
-          AGE_KEY: ${{ secrets.AGE_KEY }}
-        run: |
-          umask 077
-          printf '%s\n' "$AGE_KEY" > "$RUNNER_TEMP/key.txt"
-          age -d -i "$RUNNER_TEMP/key.txt" -o terraform/terraform.tfstate tfstate.age
-          rm "$RUNNER_TEMP/key.txt"
-
-      # サーバーの削除は完了を待たずに返るので、続く削除が失敗したらやり直す
+      # 受け取った ID を import して state を作り直し、destroy する。消す順番は main.tf の参照で決まる。
+      # サーバーの削除は完了を待たずに返るので、続く削除が失敗したらやり直す。
       # レジストリの一時的な障害で init が落ちることもあるので、init もやり直しに含める
       - name: terraform destroy
-        if: steps.download.outcome == 'success'
+        if: steps.res.outputs.count != '0'
         working-directory: terraform
         env:
           # Secret の名前は、ConoHa 公式 Provider が読む環境変数の名前と同じにしてある。
@@ -110,16 +81,32 @@ jobs:
           CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
           CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
           CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
-          # destroy では使われないが、必須の変数なので仮の値を入れる
-          TF_VAR_name: ${{ steps.names.outputs.name }}
+          RESOURCES: ${{ inputs.resources }}
+          # import と destroy では使われないが、必須の変数なので仮の値を入れる
+          TF_VAR_name: ${{ steps.res.outputs.name }}
           TF_VAR_flavor_id: unused
           TF_VAR_image_id: unused
           TF_VAR_repo_url: unused
           TF_VAR_registration_token: unused
           TF_VAR_runner_labels: '["unused"]'
         run: |
+          # state にまだないものだけ import する。もう消えているもの（down の再実行で、前の回に消したものなど）は
+          # import が失敗するので、warning にして飛ばす
+          import_all() {
+            local managed addr id
+            managed=$(terraform state list 2>/dev/null || true)
+            while IFS=$'\t' read -r addr id; do
+              if grep -qxF "$addr" <<<"$managed"; then
+                continue
+              fi
+              if ! terraform import -input=false "$addr" "$id" </dev/null; then
+                echo "::warning::${addr}（${id}）を import できなかった。もう消えているなら問題ない"
+              fi
+            done < <(jq -r '.ids | to_entries[] | [.key, .value] | @tsv' <<<"$RESOURCES")
+          }
+
           for i in 1 2 3; do
-            if terraform init -input=false && terraform destroy -input=false -auto-approve; then
+            if terraform init -input=false && import_all && terraform destroy -input=false -auto-approve; then
               exit 0
             fi
             echo "destroy failed (attempt $i)"

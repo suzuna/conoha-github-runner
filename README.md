@@ -10,12 +10,12 @@ build （self-hosted） : ConoHa のサーバーの上で本処理を動かす
 down  （GitHub-hosted）: サーバーを消す
 ```
 
-up と down はこのリポジトリの reusable workflow（`runner-up.yml` / `runner-down.yml`）で、build は呼び出し側が自由に書く。Terraform の state は age で暗号化して up から down へ成果物で受け渡すので、state の置き場（バックエンド）はいらない。
+up と down はこのリポジトリの reusable workflow（`runner-up.yml` / `runner-down.yml`）で、build は呼び出し側が自由に書く。up は apply のあとに、作ったリソースの ID を state から取り出して出力し、down はその ID を `terraform import` してから destroy する。state は up のランナーと一緒に捨てるので、state の置き場（バックエンド）も成果物もいらない。
 
 > [!IMPORTANT]
 > `uses:` はブランチやタグではなく、自分でこのリポジトリのコードを読んで信頼できると判断したコミットのフル SHA（40桁）で固定するか、フォークして自分のリポジトリから呼ぶこと。
 >
-> - reusable workflow は呼び出し側のリポジトリの Actions で実行され、`secrets:` で渡した ConoHa の API 認証情報、PAT（Administration: write）、age の秘密鍵をこのリポジトリのコードが扱う
+> - reusable workflow は呼び出し側のリポジトリの Actions で実行され、`secrets:` で渡した ConoHa の API 認証情報と PAT（Administration: write）をこのリポジトリのコードが扱う
 > - ブランチやタグは指すコミットを後から付け替えられる。`@main` やタグで呼ぶと、このリポジトリに後から入った変更がそのまま上記の認証情報を持って実行される
 > - Terraform とスクリプトは `runner_ref` の ref から checkout するので、`runner_ref` も `uses` と同じ SHA にする
 > - Secrets と実行ログは呼び出し側のリポジトリに残り、このリポジトリには渡らない
@@ -24,7 +24,6 @@ up と down はこのリポジトリの reusable workflow（`runner-up.yml` / `r
 
 - ConoHa VPS（Ver.3.0）のアカウントと API ユーザー
 - GitHub の Fine-grained PAT（ランナーの登録用）
-- [age](https://github.com/FiloSottile/age) 1.3.0 以上（state の暗号化用。手元では鍵を作るときと、手で state を復号するときに使う。`age-keygen` で作る耐量子鍵は、それより古い age では読めない。apt の age は古いことがある）
 - ランナーを登録する、呼び出し側の private リポジトリ
 
 ## セットアップ
@@ -42,15 +41,7 @@ GitHub の Settings → Developer settings → Personal access tokens → Fine-g
 - Repository access：呼び出し側のリポジトリ
 - Repository permissions：Administration を Read and write（ランナーの登録トークンを取るため。`GITHUB_TOKEN` では取れない）
 
-### 3. age の鍵を作る
-
-```bash
-age-keygen -o key.txt
-```
-
-`key.txt` はパスワードマネージャーなどに保管しておく。down が失敗したときに、手で state を復号して消すのに使う（GitHub に登録した Secret は読み出せない）。
-
-### 4. 呼び出し側に Secrets と Variable を登録する
+### 3. 呼び出し側に Secrets を登録する
 
 呼び出し側のリポジトリの Settings → Secrets and variables → Actions に登録する。
 
@@ -60,12 +51,10 @@ age-keygen -o key.txt
 | `CONOHAVPS_PASSWORD` | Secret | API ユーザーのパスワード |
 | `CONOHAVPS_TENANT_ID` | Secret | テナント ID |
 | `RUNNER_ADMIN_TOKEN` | Secret | 2 の PAT |
-| `AGE_KEY` | Secret | `key.txt` の中身 |
-| `AGE_PUBLIC_KEY` | Variable | `age1` で始まる公開鍵（`age-keygen -y key.txt` で表示される） |
 
 `CONOHAVPS_*` は ConoHa 公式 Terraform Provider が読む環境変数と同じ名前。
 
-gh を使う場合は次のとおり。値はコマンドの引数に乗せず、パイプか入力で渡す。`RUNNER_ADMIN_TOKEN` は入力を聞かれるので PAT を貼る。最後の行で Secret 5つと Variable 1つが並べば OK。
+gh を使う場合は次のとおり。値はコマンドの引数に乗せず、パイプか入力で渡す。`RUNNER_ADMIN_TOKEN` は入力を聞かれるので PAT を貼る。最後の行で Secret 4つが並べば OK。
 
 ```bash
 CALLER=<owner>/<呼び出し側のリポジトリ>
@@ -73,9 +62,7 @@ printf '%s' "$CONOHAVPS_USER_ID" | gh secret set CONOHAVPS_USER_ID -R "$CALLER"
 printf '%s' "$CONOHAVPS_PASSWORD" | gh secret set CONOHAVPS_PASSWORD -R "$CALLER"
 printf '%s' "$CONOHAVPS_TENANT_ID" | gh secret set CONOHAVPS_TENANT_ID -R "$CALLER"
 gh secret set RUNNER_ADMIN_TOKEN -R "$CALLER"
-gh secret set AGE_KEY -R "$CALLER" < key.txt
-gh variable set AGE_PUBLIC_KEY -R "$CALLER" --body "$(age-keygen -y key.txt)"
-gh secret list -R "$CALLER"; gh variable list -R "$CALLER"
+gh secret list -R "$CALLER"
 ```
 
 ## 使い方
@@ -98,7 +85,6 @@ jobs:
   up:
     uses: suzuna/conoha-github-runner/.github/workflows/runner-up.yml@<コミット SHA>
     with:
-      age_public_key: ${{ vars.AGE_PUBLIC_KEY }}
       flavor: g2l-t-c3m2 # 省略すると 1GB プラン
       runner_ref: <コミット SHA> # uses の @ と同じものにする
     secrets:
@@ -120,14 +106,13 @@ jobs:
     if: always() # build が失敗しても必ず消す
     uses: suzuna/conoha-github-runner/.github/workflows/runner-down.yml@<コミット SHA>
     with:
-      name: ${{ needs.up.outputs.name }} # down が消すものを特定するのに使う
+      resources: ${{ needs.up.outputs.resources }} # down が消すものの ID
       runner_ref: <コミット SHA>
     secrets:
       CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
       CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
       CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
       RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
-      AGE_KEY: ${{ secrets.AGE_KEY }}
 ```
 
 - `runner_ref` は、up と down の中で Terraform を取ってくるときの ref。`uses` の `@` と同じものにする。`uses` だけを固定しても Terraform とスクリプトは `runner_ref` から取られるので、省略できないようにしてある
@@ -144,7 +129,6 @@ gh run view --log-failed -R "$CALLER"
 
 | 入力 | デフォルト | 内容 |
 |---|---|---|
-| `age_public_key` | （必須） | state を暗号化する age の公開鍵 |
 | `flavor` | `g2l-t-c2m1` | フレーバー名（下の表） |
 | `image` | `vmi-ubuntu-26.04-amd64` | イメージ名 |
 | `volume_size` | `100` | ブートボリュームの大きさ（GB）。100 / 200 / 500（512MB プランは 30） |
@@ -152,9 +136,9 @@ gh run view --log-failed -R "$CALLER"
 | `runner_repository` | `suzuna/conoha-github-runner` | Terraform を取ってくるリポジトリ。フォークしたら変える |
 | `runner_ref` | （必須） | `runner_repository` のブランチ・タグ・コミット。`uses` の `@` と同じもの |
 
-down の入力は `name`、`runner_repository`、`runner_ref` の3つ。`name` には up の出力 `name` をそのまま渡す（必須）。`runner_repository` と `runner_ref` は up と同じ値にする。
+down の入力は `resources`、`runner_repository`、`runner_ref` の3つ。`resources` には up の出力 `resources` をそのまま渡す（必須）。`runner_repository` と `runner_ref` は up と同じ値にする。
 
-up の出力 `label` は、そのランナーだけに付くラベル。build の `runs-on` に渡す。もう1つの出力 `name` は、down の入力 `name` に渡す。down はこれを見て、up が立てたサーバーと state を特定する。
+up の出力 `label` は、そのランナーだけに付くラベル。build の `runs-on` に渡す。もう1つの出力 `resources` は、up が作ったリソースの ID をまとめた JSON で、down の入力 `resources` に渡す。apply が途中で失敗しても、それまでにできたぶんが入る。down はこの ID で消すので、名前では探さない。
 
 ### フレーバーとイメージ
 
@@ -187,7 +171,7 @@ export CONOHAVPS_USER_ID=... CONOHAVPS_PASSWORD=... CONOHAVPS_TENANT_ID=...
 - 呼び出し側で write 権限を持つ人は、ワークフローを書き換えれば Secrets を取り出せる。この構成はそれを信頼する前提
 - サーバーは build が終わると消える。結果は build の中で外部のストレージなどに送ること
 - build が失敗したあとの再実行は「Re-run all jobs」を使う。「Re-run failed jobs」だと up が動かず、build がランナーを24時間待つ
-- down だけが失敗したときは「Re-run failed jobs」でよい。down は、1回目の up が残した state を使って消す
+- down だけが失敗したときは「Re-run failed jobs」でよい。down は、1回目の up が出力した ID を使って消す（もう消えているものは飛ばす）
 - 時間課金は1時間単位の切り上げ。数分のジョブでも1時間ぶんかかる
 - ランナーは `runner` ユーザーで動き、sudo は使えない。必要なものは build の中でユーザー権限で入れること（Docker が要るなら `install_docker: true`。docker グループは実質 root）
 - self-hosted でも1ジョブは最大5日、`GITHUB_TOKEN` は最長24時間で失効する
@@ -198,15 +182,16 @@ export CONOHAVPS_USER_ID=... CONOHAVPS_PASSWORD=... CONOHAVPS_TENANT_ID=...
 
 いちばん簡単なのは、ConoHa のコントロールパネルで、サーバー、ボリューム（`gha-...-boot`）、セキュリティグループの順に消すこと。
 
-Terraform で消す場合は、実行から7日以内（成果物の保存期間）に次のようにする。このリポジトリを clone したフォルダで実行する。
+Terraform で消す場合は、up のログの「Export resource IDs」に出る `resources` の JSON から ID を取り、このリポジトリを clone したフォルダで次のようにする。`ids` にあるものだけ import する。
 
 ```bash
-gh run download <run_id> -R "$CALLER" -n tfstate-<run_id>-<attempt>
-age -d -i key.txt -o terraform/terraform.tfstate tfstate.age
 export CONOHAVPS_USER_ID=... CONOHAVPS_PASSWORD=... CONOHAVPS_TENANT_ID=...
+export TF_VAR_name=x TF_VAR_flavor_id=x TF_VAR_image_id=x TF_VAR_repo_url=x TF_VAR_registration_token=x TF_VAR_runner_labels='["x"]'
 cd terraform && terraform init
-terraform destroy -var name=gha-<run_id>-<attempt> -var flavor_id=x -var image_id=x \
-  -var repo_url=x -var registration_token=x -var 'runner_labels=["x"]'
+terraform import conohavps_instance.this <ID>
+terraform import conohavps_volume.boot <ID>
+terraform import conohavps_securitygroup.this <ID>
+terraform destroy
 ```
 
 ジョブを処理しないまま消えたランナーの登録は、1日たつと GitHub 側で自動的に消える。
@@ -225,7 +210,6 @@ Dependabot は Action と Provider だけを上げる。次は手で上げる。
 | もの | 場所 | いつ |
 |---|---|---|
 | ランナー本体 | `terraform/variables.tf` の `runner_version` / `runner_sha256` | 新しい版が出てから63日以内（古い版にはジョブが割り当てられなくなる） |
-| age | `runner-up.yml` / `runner-down.yml` の `AGE_VERSION` / `AGE_SHA256` | 新しい版が出たら |
 | actionlint | `check.yml` の `ACTIONLINT_VERSION` | 新しい版が出たら |
 
 チェックサムは GitHub の Releases API で取れる。
