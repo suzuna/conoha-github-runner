@@ -29,7 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # 消すものは、up が state から取り出して渡した ID で決める。名前では探さない
+      # 消すものは、up が state から取り出して渡した ID で決める。名前で探して消すことはしない
+      # （名前は、消したあとに残りがないかを確かめるのに使う）
       # （down だけを再実行しても、1回目の up の出力がそのまま渡ってくる）
       - name: Read resources
         id: res
@@ -49,13 +50,13 @@ jobs:
             echo "name=$(jq -r '.name // ""' <<<"$RESOURCES")"
           } >> "$GITHUB_OUTPUT"
           if [ "$count" -eq 0 ]; then
-            echo "::warning::消すリソースの ID がないので何も消さない（up が apply の前に失敗した場合はこれで正しい）"
+            echo "::warning::消すリソースの ID がないので destroy はしない（up が apply の前に失敗した場合はこれで正しい）。名前で残りがないかだけ確かめる"
           fi
 
       # 呼び出し側ではなく、このワークフローがあるリポジトリを、uses の @ を解決したコミットそのもので取る
       # （job.workflow_* は reusable workflow 自身を指す。github.* は呼び出し側を指す）。private なら PAT が要る。public なら要らない
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.res.outputs.count != '0'
+        if: steps.res.outputs.name != ''
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -67,6 +68,18 @@ jobs:
         if: steps.res.outputs.count != '0'
         with:
           terraform_wrapper: false
+
+      # 名前で引けていることをログで見られるように、destroy の前にも一度だけ探して出す（ここでは失敗させない）
+      - name: Find by name before destroy
+        if: steps.res.outputs.name != ''
+        env:
+          CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
+          CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
+          CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
+          NAME: ${{ steps.res.outputs.name }}
+        run: |
+          echo "名前で見つかったサーバーとボリューム（destroy の前）:"
+          ./scripts/conoha-leftovers.sh "$NAME" || echo "::warning::名前で探せなかった（API の一時的な失敗かもしれない。destroy のあとにもう一度探す）"
 
       # 受け取った ID を import して state を作り直し、destroy する。消す順番は main.tf の参照で決まる。
       # サーバーの削除は完了を待たずに返るので、続く削除が失敗したらやり直す。
@@ -115,4 +128,33 @@ jobs:
             sleep 30
           done
           echo "::error::destroy に失敗した。ConoHa の管理画面で ${TF_VAR_name} のサーバー・ボリューム・セキュリティグループを消すこと"
+          exit 1
+
+      # state に載らなかったもの（apply が強制終了されて、作成を頼んだのに記録されなかったものなど）は destroy では消えない。
+      # 名前で探し、残っていれば失敗させる。削除は完了を待たずに返るので、消えるまで最大5分待ってから決める
+      - name: Check leftovers
+        if: steps.res.outputs.name != ''
+        env:
+          CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
+          CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
+          CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
+          NAME: ${{ steps.res.outputs.name }}
+        run: |
+          found="（名前で探せなかった）"
+          for i in $(seq 1 20); do
+            # API の一時的な失敗では落とさず、次の回でやり直す
+            if found=$(./scripts/conoha-leftovers.sh "$NAME"); then
+              if [ -z "$found" ]; then
+                echo "${NAME} のサーバーとボリュームは残っていない"
+                exit 0
+              fi
+              echo "まだ残っている（${i}回目）:"
+              echo "$found"
+            else
+              found="（名前で探せなかった）"
+              echo "名前で探せなかった（${i}回目）"
+            fi
+            sleep 15
+          done
+          echo "::error::${NAME} のサーバーとボリュームが残っているかもしれない。ConoHa の管理画面で消すこと（同じ名前のセキュリティグループが残っていれば、それも消す）: $(tr '\n' ' ' <<<"$found")"
           exit 1
