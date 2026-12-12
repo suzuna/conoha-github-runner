@@ -58,13 +58,15 @@ jobs:
     outputs:
       label: ${{ steps.names.outputs.label }}
       resources: ${{ steps.export.outputs.resources }}
-    env:
-      NAME: gha-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
+      # 1つのワークフローで up を何回呼んでも、名前とラベルがぶつからないように乱数を足す
+      # （run_id と attempt は、残ったときに管理画面で見分けるために残す）
       - name: Decide names
         id: names
         run: |
-          echo "label=conoha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          id="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(openssl rand -hex 4)"
+          echo "NAME=gha-${id}" >> "$GITHUB_ENV"
+          echo "label=conoha-${id}" >> "$GITHUB_OUTPUT"
 
       # 呼び出し側ではなく、Terraform とスクリプトがあるこのリポジトリを取る（runner_repository が private なら PAT が要る。public なら要らない）
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
