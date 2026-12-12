@@ -11,6 +11,7 @@
   COMPUTE="https://compute.${REGION}.conoha.io/v2.1"
   IMAGE="https://image-service.${REGION}.conoha.io"
   VOLUME="https://block-storage.${REGION}.conoha.io/v3/${CONOHAVPS_TENANT_ID:-}"
+  NETWORK="https://networking.${REGION}.conoha.io/v2.0"
 }
 
 get_token() {

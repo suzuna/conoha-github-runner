@@ -79,7 +79,7 @@ jobs:
           CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
           NAME: ${{ steps.res.outputs.name }}
         run: |
-          echo "名前で見つかったサーバーとボリューム（destroy の前）:"
+          echo "名前で見つかったサーバー・ボリューム・セキュリティグループ（destroy の前）:"
           ./scripts/conoha-leftovers.sh "$NAME" || echo "::warning::名前で探せなかった（API の一時的な失敗かもしれない。destroy のあとにもう一度探す）"
 
       # 受け取った ID を import して state を作り直し、destroy する。消す順番は main.tf の参照で決まる。
@@ -146,7 +146,7 @@ jobs:
             # API の一時的な失敗では落とさず、次の回でやり直す
             if found=$(./scripts/conoha-leftovers.sh "$NAME"); then
               if [ -z "$found" ]; then
-                echo "${NAME} のサーバーとボリュームは残っていない"
+                echo "${NAME} のサーバー・ボリューム・セキュリティグループは残っていない"
                 exit 0
               fi
               echo "まだ残っている（${i}回目）:"
@@ -157,5 +157,5 @@ jobs:
             fi
             sleep 15
           done
-          echo "::error::${NAME} のサーバーとボリュームが残っているかもしれない。ConoHa の管理画面で消すこと（同じ名前のセキュリティグループが残っていれば、それも消す）: $(tr '\n' ' ' <<<"$found")"
+          echo "::error::${NAME} のサーバー・ボリューム・セキュリティグループが残っているかもしれない。ConoHa の管理画面で消すこと: $(tr '\n' ' ' <<<"$found")"
           exit 1

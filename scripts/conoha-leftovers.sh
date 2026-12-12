@@ -1,5 +1,5 @@
 #!/bin/bash
-# runner-up で作った名前のサーバーとブートボリュームが ConoHa に残っていれば、
+# runner-up で作った名前のサーバー・ブートボリューム・セキュリティグループが ConoHa に残っていれば、
 # 1つにつき「種類 / 名前 / ID / 状態」の TSV を1行出す。何もなければ何も出さない。
 # runner-down が destroy の前後に呼ぶ（state に載らなかったものも、名前で見つける）。
 #
@@ -29,3 +29,9 @@ curl -fsS -H "Accept: application/json" -H "X-Auth-Token: $token" "${VOLUME}/vol
   jq -r --arg name "${name}-boot" '.volumes[]
     | select(.name == $name)
     | ["volume", $name, .id, .status] | @tsv'
+
+# セキュリティグループは、name で絞れるとはドキュメントに書いていないので、全部取ってから完全一致で選ぶ
+curl -fsS -H "Accept: application/json" -H "X-Auth-Token: $token" "${NETWORK}/security-groups" |
+  jq -r --arg name "$name" '.security_groups[]
+    | select(.name == $name)
+    | ["securitygroup", $name, .id, ""] | @tsv'
