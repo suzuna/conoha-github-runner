@@ -14,7 +14,6 @@ Terraform の state は up の中で使い捨てにし、down には作ったリ
 > - `uses:` は、次のどちらかの形で呼ぶこと
 >   - このリポジトリを、自分で読んで信頼できると判断したコミットのフル SHA で呼ぶ（`suzuna/conoha-github-runner/...@<SHA>`）
 >   - このリポジトリをフォークし、そのフォークを呼ぶ（`<フォーク先の owner>/conoha-github-runner/...@<ref>`）
-> - `runner_ref` にも `uses:` と同じ ref を渡すこと
 >
 > 理由は「注意」の章を参照のこと。
 
@@ -62,7 +61,6 @@ jobs:
     uses: suzuna/conoha-github-runner/.github/workflows/runner-up.yml@<コミット SHA>
     with:
       flavor: g2l-t-c3m2
-      runner_ref: <コミット SHA> # uses の @ と同じもの
     secrets:
       CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
       CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
@@ -83,7 +81,6 @@ jobs:
     uses: suzuna/conoha-github-runner/.github/workflows/runner-down.yml@<コミット SHA>
     with:
       resources: ${{ needs.up.outputs.resources }}
-      runner_ref: <コミット SHA>
     secrets:
       CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
       CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
@@ -99,12 +96,10 @@ up の入力
 
 | 入力 | デフォルト | 内容 |
 |---|---|---|
-| `runner_ref` | （必須） | Terraform を取ってくる ref。`uses` の `@` と同じもの |
 | `flavor` | `g2l-t-c2m1` | フレーバー名（下の表） |
 | `image` | `vmi-ubuntu-26.04-amd64` | イメージ名 |
 | `volume_size` | `100` | ブートボリューム（GB）。100 / 200 / 500 |
 | `install_docker` | `false` | Docker を入れるか |
-| `runner_repository` | `suzuna/conoha-github-runner` | フォークしたら変える |
 
 up の出力
 
@@ -113,7 +108,7 @@ up の出力
 | `label` | build の `runs-on` |
 | `resources` | down の入力 `resources`（作ったリソースの ID） |
 
-down の入力は `resources`（必須）、`runner_ref`（必須）、`runner_repository` の3つ。
+down の入力は `resources`（必須）だけ。
 
 ### フレーバーとイメージ
 
@@ -145,7 +140,7 @@ image:  vmi-ubuntu-26.04-amd64 --> image ID  --> boot volume --+
 
 ## 注意
 
-- `uses:` をブランチやタグで呼ぶと、このリポジトリに後から入った変更が、渡した ConoHa の認証情報と PAT を持って実行される。Terraform は `runner_ref` から取るので、`uses` だけを固定しても足りない
+- `uses:` をブランチやタグで呼ぶと、このリポジトリに後から入った変更が、渡した ConoHa の認証情報と PAT を持って実行される。Terraform も `uses` の `@` で決まったコミットから取るので、`uses` をフル SHA にすれば全部が固定される
 - 呼び出し側を public にしない。フォークからの PR で、自分のサーバーの上で他人のコードが動く
 - 呼び出し側で write 権限を持つ人は、ワークフローを書き換えれば Secrets を取り出せる
 - サーバーは build が終わると消える。結果は build の中で外部に送る
@@ -162,5 +157,5 @@ image:  vmi-ubuntu-26.04-amd64 --> image ID  --> boot volume --+
 
 ## フォークするとき
 
-- 呼び出し側の `uses` と `runner_repository` をフォーク先に変える
+- 呼び出し側の `uses` をフォーク先に変える（Terraform は `uses` で呼んだリポジトリから取るので、ほかに変えるところはない）
 - フォーク先が private なら、PAT にフォーク先の Contents の Read-only を足し、フォーク先の Settings → Actions → General → Access で自分の他のリポジトリからの利用を許可する

@@ -8,14 +8,6 @@ on:
         description: up の出力 resources（作ったリソースの ID）。呼び出し側で needs.up.outputs.resources を渡す
         type: string
         required: true
-      runner_repository:
-        description: このワークフローと Terraform があるリポジトリ（フォークしたら変える）
-        type: string
-        default: suzuna/conoha-github-runner
-      runner_ref:
-        description: runner_repository のどのブランチ・タグ・コミットを使うか（uses の @ と同じものを必ず渡す）
-        type: string
-        required: true
     # secrets: inherit は同じ organization / enterprise の中でしか使えないので、明示的に受け取る
     secrets:
       CONOHAVPS_USER_ID:
@@ -25,7 +17,7 @@ on:
       CONOHAVPS_TENANT_ID:
         required: true
       RUNNER_ADMIN_TOKEN:
-        description: runner_repository が private ならその Contents（read）を持つ PAT（checkout に使う。public なら権限は要らない）
+        description: このワークフローのリポジトリが private ならその Contents（read）を持つ PAT（checkout に使う。public なら権限は要らない）
         required: true
 
 permissions:
@@ -54,12 +46,13 @@ jobs:
             echo "::warning::消すリソースの ID がないので何も消さない（up が apply の前に失敗した場合はこれで正しい）"
           fi
 
-      # 呼び出し側ではなく、Terraform があるこのリポジトリを取る（runner_repository が private なら PAT が要る。public なら要らない）
+      # 呼び出し側ではなく、このワークフローがあるリポジトリを、uses の @ を解決したコミットそのもので取る
+      # （job.workflow_* は reusable workflow 自身を指す。github.* は呼び出し側を指す）。private なら PAT が要る。public なら要らない
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.res.outputs.count != '0'
         with:
-          repository: ${{ inputs.runner_repository }}
-          ref: ${{ inputs.runner_ref }}
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           token: ${{ secrets.RUNNER_ADMIN_TOKEN }}
           # PAT を .git/config に残さない（後続のステップから読めないようにする）
           persist-credentials: false

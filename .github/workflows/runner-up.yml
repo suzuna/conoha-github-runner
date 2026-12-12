@@ -5,14 +5,6 @@ name: runner-up
 on:
   workflow_call:
     inputs:
-      runner_repository:
-        description: このワークフローと Terraform があるリポジトリ（フォークしたら変える）
-        type: string
-        default: suzuna/conoha-github-runner
-      runner_ref:
-        description: runner_repository のどのブランチ・タグ・コミットを使うか（uses の @ と同じものを必ず渡す）
-        type: string
-        required: true
       flavor:
         description: フレーバー名（g2l-t-c2m1 = 1GB, g2l-t-c3m2 = 2GB, g2l-t-c4m4 = 4GB）
         type: string
@@ -38,7 +30,7 @@ on:
       CONOHAVPS_TENANT_ID:
         required: true
       RUNNER_ADMIN_TOKEN:
-        description: 呼び出し側の Administration（write）と、runner_repository が private ならその Contents（read）を持つ PAT
+        description: 呼び出し側の Administration（write）と、このワークフローのリポジトリが private ならその Contents（read）を持つ PAT
         required: true
     outputs:
       label:
@@ -68,11 +60,12 @@ jobs:
           echo "NAME=gha-${id}" >> "$GITHUB_ENV"
           echo "label=conoha-${id}" >> "$GITHUB_OUTPUT"
 
-      # 呼び出し側ではなく、Terraform があるこのリポジトリを取る（runner_repository が private なら PAT が要る。public なら要らない）
+      # 呼び出し側ではなく、このワークフローがあるリポジトリを、uses の @ を解決したコミットそのもので取る
+      # （job.workflow_* は reusable workflow 自身を指す。github.* は呼び出し側を指す）。private なら PAT が要る。public なら要らない
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ${{ inputs.runner_repository }}
-          ref: ${{ inputs.runner_ref }}
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           token: ${{ secrets.RUNNER_ADMIN_TOKEN }}
           # PAT を .git/config に残さない（後続のステップから読めないようにする）
           persist-credentials: false

@@ -1,0 +1,6 @@
+# job.workflow_repository / job.workflow_sha（reusable workflow 自身のリポジトリとコミット）は
+# 2026-09 に GitHub Actions に入ったが、actionlint がまだ知らないので、その指摘だけ無視する
+paths:
+  .github/workflows/runner-*.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type'
