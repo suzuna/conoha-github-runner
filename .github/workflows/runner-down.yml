@@ -68,6 +68,7 @@ jobs:
         if: steps.res.outputs.count != '0'
         with:
           terraform_wrapper: false
+          terraform_version: 1.17.3
 
       # 名前で引けていることをログで見られるように、destroy の前にも一度だけ探して出す（ここでは失敗させない）
       - name: Find by name before destroy
