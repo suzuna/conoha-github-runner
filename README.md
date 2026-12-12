@@ -1,60 +1,39 @@
 # conoha-github-runner
 
-GitHub Actions のジョブ1つのために ConoHa VPS のサーバーを Terraform で1台立て、self-hosted runner として動かし、終わったら消す reusable workflow。サーバーは時間課金なので、動いているあいだのぶんだけ払えば済む。
-
-GitHub-hosted の6時間制限を超える長いジョブや、無料枠を食いたくない重いジョブを、自分のリポジトリから呼んで動かす用途を想定している。
+GitHub Actions のジョブ1つのために ConoHa VPS のサーバーを Terraform で1台立て、self-hosted runner として動かし、終わったら消す reusable workflow。GitHub-hosted の6時間制限を超える長いジョブや、無料枠を食いたくない重いジョブを、時間課金のサーバーで動かす。
 
 ```
-up    （GitHub-hosted）: サーバーを作り、呼び出し側のリポジトリにランナーを登録し、オンラインになるまで待つ
-build （self-hosted） : ConoHa のサーバーの上で本処理を動かす
+up    （GitHub-hosted）: サーバーを作り、呼び出し側のリポジトリにランナーを登録する
+build （self-hosted） : ConoHa のサーバーの上で本処理を動かす（呼び出し側が書く）
 down  （GitHub-hosted）: サーバーを消す
 ```
 
-up と down はこのリポジトリの reusable workflow（`runner-up.yml` / `runner-down.yml`）で、build は呼び出し側が自由に書く。up は apply のあとに、作ったリソースの ID を state から取り出して出力し、down はその ID を `terraform import` してから destroy する。state は up のランナーと一緒に捨てるので、state の置き場（バックエンド）も成果物もいらない。
+Terraform の state は up の中で使い捨てにし、down には作ったリソースの ID だけを渡す構成のため、state のリモートバックエンドは不要。
 
 > [!IMPORTANT]
-> `uses:` はブランチやタグではなく、自分でこのリポジトリのコードを読んで信頼できると判断したコミットのフル SHA（40桁）で固定するか、フォークして自分のリポジトリから呼ぶこと。
+> - `uses:` は、次のどちらかの形で呼ぶこと
+>   - このリポジトリを、自分で読んで信頼できると判断したコミットのフル SHA で呼ぶ（`suzuna/conoha-github-runner/...@<SHA>`）
+>   - このリポジトリをフォークし、そのフォークを呼ぶ（`<フォーク先の owner>/conoha-github-runner/...@<ref>`）
+> - `runner_ref` にも `uses:` と同じ ref を渡すこと
 >
-> - reusable workflow は呼び出し側のリポジトリの Actions で実行され、`secrets:` で渡した ConoHa の API 認証情報と PAT（Administration: write）をこのリポジトリのコードが扱う
-> - ブランチやタグは指すコミットを後から付け替えられる。`@main` やタグで呼ぶと、このリポジトリに後から入った変更がそのまま上記の認証情報を持って実行される
-> - Terraform とスクリプトは `runner_ref` の ref から checkout するので、`runner_ref` も `uses` と同じ SHA にする
-> - Secrets と実行ログは呼び出し側のリポジトリに残り、このリポジトリには渡らない
-
-## 必要なもの
-
-- ConoHa VPS（Ver.3.0）のアカウントと API ユーザー
-- GitHub の Fine-grained PAT（ランナーの登録用）
-- ランナーを登録する、呼び出し側の private リポジトリ
+> 理由は「注意」の章を参照のこと。
 
 ## セットアップ
 
-ここから先の「呼び出し側」は、`uses:` でこのリポジトリのワークフローを呼び、ジョブを動かすリポジトリのこと。
+ここから先の「呼び出し側」は、`uses:` でこのリポジトリのワークフローを呼ぶリポジトリのこと。private にしておく。
 
-### 1. ConoHa の API ユーザーを作る
+1. ConoHa のコントロールパネルの「VPS」→「API」→「+ ユーザー」で API ユーザーを作り、ユーザー ID（ユーザー名ではない）、パスワード、テナント ID を控える
+2. GitHub で Fine-grained PAT を作る。Repository access は呼び出し側のリポジトリ、権限は Administration の Read and write
+3. 呼び出し側の Settings → Secrets and variables → Actions に、Secret を4つ登録する
 
-コントロールパネルの「VPS」→「API」→「+ ユーザー」で作り、同じ画面でユーザー ID、パスワード、テナント ID を控える。使うのはユーザー名ではなくユーザー ID。
+| 名前 | 値 |
+|---|---|
+| `CONOHAVPS_USER_ID` | API ユーザーのユーザー ID |
+| `CONOHAVPS_PASSWORD` | API ユーザーのパスワード |
+| `CONOHAVPS_TENANT_ID` | テナント ID |
+| `RUNNER_ADMIN_TOKEN` | PAT |
 
-### 2. PAT を作る
-
-GitHub の Settings → Developer settings → Personal access tokens → Fine-grained tokens で作る。
-
-- Repository access：呼び出し側のリポジトリ
-- Repository permissions：Administration を Read and write（ランナーの登録トークンを取るため。`GITHUB_TOKEN` では取れない）
-
-### 3. 呼び出し側に Secrets を登録する
-
-呼び出し側のリポジトリの Settings → Secrets and variables → Actions に登録する。
-
-| 名前 | 種類 | 値 |
-|---|---|---|
-| `CONOHAVPS_USER_ID` | Secret | API ユーザーのユーザー ID |
-| `CONOHAVPS_PASSWORD` | Secret | API ユーザーのパスワード |
-| `CONOHAVPS_TENANT_ID` | Secret | テナント ID |
-| `RUNNER_ADMIN_TOKEN` | Secret | 2 の PAT |
-
-`CONOHAVPS_*` は ConoHa 公式 Terraform Provider が読む環境変数と同じ名前。
-
-gh を使う場合は次のとおり。値はコマンドの引数に乗せず、パイプか入力で渡す。`RUNNER_ADMIN_TOKEN` は入力を聞かれるので PAT を貼る。最後の行で Secret 4つが並べば OK。
+gh で登録する場合は、値をコマンドの引数に乗せないようにする（`RUNNER_ADMIN_TOKEN` は入力を聞かれる）。
 
 ```bash
 CALLER=<owner>/<呼び出し側のリポジトリ>
@@ -62,19 +41,16 @@ printf '%s' "$CONOHAVPS_USER_ID" | gh secret set CONOHAVPS_USER_ID -R "$CALLER"
 printf '%s' "$CONOHAVPS_PASSWORD" | gh secret set CONOHAVPS_PASSWORD -R "$CALLER"
 printf '%s' "$CONOHAVPS_TENANT_ID" | gh secret set CONOHAVPS_TENANT_ID -R "$CALLER"
 gh secret set RUNNER_ADMIN_TOKEN -R "$CALLER"
-gh secret list -R "$CALLER"
 ```
 
 ## 使い方
 
-呼び出し側のリポジトリに、up / build / down の3ジョブを持つワークフローを置く。
+呼び出し側に、up / build / down の3ジョブを持つワークフローを置く。
 
 ```yaml
 name: weekly-batch
 
 on:
-  schedule:
-    - cron: "0 15 * * 5"
   workflow_dispatch:
 
 # self-hosted で動く build の GITHUB_TOKEN を、リポジトリのデフォルト権限のままにしない
@@ -85,8 +61,8 @@ jobs:
   up:
     uses: suzuna/conoha-github-runner/.github/workflows/runner-up.yml@<コミット SHA>
     with:
-      flavor: g2l-t-c3m2 # 省略すると 1GB プラン
-      runner_ref: <コミット SHA> # uses の @ と同じものにする
+      flavor: g2l-t-c3m2
+      runner_ref: <コミット SHA> # uses の @ と同じもの
     secrets:
       CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
       CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
@@ -96,17 +72,17 @@ jobs:
   build:
     needs: up
     runs-on: [self-hosted, "${{ needs.up.outputs.label }}"]
-    timeout-minutes: 900 # ジョブの実行時間より長くする（超えると途中で打ち切られる）。デフォルトは360分
+    timeout-minutes: 900 # ジョブより長くする（デフォルトは360分）
     steps:
       - uses: actions/checkout@v7
-      - run: ./run-batch.sh # 動かしたいスクリプト（呼び出し側のリポジトリにあるもの）
+      - run: ./run-batch.sh
 
   down:
     needs: [up, build]
     if: always() # build が失敗しても必ず消す
     uses: suzuna/conoha-github-runner/.github/workflows/runner-down.yml@<コミット SHA>
     with:
-      resources: ${{ needs.up.outputs.resources }} # down が消すものの ID
+      resources: ${{ needs.up.outputs.resources }}
       runner_ref: <コミット SHA>
     secrets:
       CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
@@ -115,106 +91,65 @@ jobs:
       RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
 ```
 
-- `runner_ref` は、up と down の中で Terraform を取ってくるときの ref。`uses` の `@` と同じものにする。`uses` だけを固定しても Terraform とスクリプトは `runner_ref` から取られるので、省略できないようにしてある
+サーバーを2台使うときは、up / build / down の組をジョブ名を変えてもう1つ書く。
 
-実行は Actions の画面か gh で行う。失敗したときは最後の行でログを見る。
+### 入力と出力
 
-```bash
-gh workflow run weekly-batch -R "$CALLER"
-gh run watch -R "$CALLER"
-gh run view --log-failed -R "$CALLER"
-```
-
-### up の入力
+up の入力
 
 | 入力 | デフォルト | 内容 |
 |---|---|---|
+| `runner_ref` | （必須） | Terraform を取ってくる ref。`uses` の `@` と同じもの |
 | `flavor` | `g2l-t-c2m1` | フレーバー名（下の表） |
 | `image` | `vmi-ubuntu-26.04-amd64` | イメージ名 |
-| `volume_size` | `100` | ブートボリュームの大きさ（GB）。100 / 200 / 500（512MB プランは 30） |
+| `volume_size` | `100` | ブートボリューム（GB）。100 / 200 / 500 |
 | `install_docker` | `false` | Docker を入れるか |
-| `runner_repository` | `suzuna/conoha-github-runner` | Terraform を取ってくるリポジトリ。フォークしたら変える |
-| `runner_ref` | （必須） | `runner_repository` のブランチ・タグ・コミット。`uses` の `@` と同じもの |
+| `runner_repository` | `suzuna/conoha-github-runner` | フォークしたら変える |
 
-down の入力は `resources`、`runner_repository`、`runner_ref` の3つ。`resources` には up の出力 `resources` をそのまま渡す（必須）。`runner_repository` と `runner_ref` は up と同じ値にする。
+up の出力
 
-up の出力 `label` は、そのランナーだけに付くラベル。build の `runs-on` に渡す。もう1つの出力 `resources` は、up が作ったリソースの ID をまとめた JSON で、down の入力 `resources` に渡す。apply が途中で失敗しても、それまでにできたぶんが入る。down はこの ID で消すので、名前では探さない。
+| 出力 | 渡す先 |
+|---|---|
+| `label` | build の `runs-on` |
+| `resources` | down の入力 `resources`（作ったリソースの ID） |
 
-### フレーバーとイメージ
+down の入力は `resources`（必須）、`runner_ref`（必須）、`runner_repository` の3つ。
 
-`flavor` と `image` は名前で指定する（ID は up の中で `scripts/conoha-ids.sh` が引く）。Linux の主なフレーバーは次のとおり（2026年12月時点）。
+### フレーバー
 
-| プラン | `flavor` | コア | メモリ |
-|---|---|---|---|
-| 1GB | `g2l-t-c2m1` | 2 | 1 GB |
-| 2GB | `g2l-t-c3m2` | 3 | 2 GB |
-| 4GB | `g2l-t-c4m4` | 4 | 4 GB |
-| 8GB | `g2l-t-c6m8` | 6 | 8 GB |
-| 12GB | `g2l-t-c6m12` | 6 | 12 GB |
-| 16GB | `g2l-t-c8m16` | 8 | 16 GB |
-| 24GB | `g2l-t-c8m24` | 8 | 24 GB |
-| 32GB | `g2l-t-c12m32` | 12 | 32 GB |
+主なものは次のとおり（2026年12月時点）。`g2l-t-` で始まるものを使う。
 
-- `g2l-t-` で始まるものを使う。同じ大きさの `g2l-p-` は、API でのサーバー作成で拒否されるという報告がある
-- 512MB（`g2l-t-c1m512`）は Ubuntu の最低メモリ（1GB）に届かないので、Ubuntu では使えないと思われる。Debian（`vmi-debian-13.5-amd64` など）なら API でサーバーを作れるという報告がある（このランナーでの動作は未確認）。そのときは `volume_size` を 30 にする
+| `flavor` | コア | メモリ |
+|---|---|---|
+| `g2l-t-c2m1` | 2 | 1 GB |
+| `g2l-t-c3m2` | 3 | 2 GB |
+| `g2l-t-c4m4` | 4 | 4 GB |
+| `g2l-t-c6m8` | 6 | 8 GB |
+| `g2l-t-c6m12` | 6 | 12 GB |
+| `g2l-t-c8m16` | 8 | 16 GB |
+| `g2l-t-c8m24` | 8 | 24 GB |
+| `g2l-t-c12m32` | 12 | 32 GB |
 
-今使えるフレーバーとイメージの一覧は、このリポジトリを clone してスクリプトで確かめられる。
-
-```bash
-export CONOHAVPS_USER_ID=... CONOHAVPS_PASSWORD=... CONOHAVPS_TENANT_ID=...
-./scripts/conoha-ids.sh list
-```
+使えるフレーバーとイメージの一覧は、このリポジトリを clone して `./scripts/conoha-ids.sh list` で見られる（`CONOHAVPS_*` を環境変数に入れておく）。
 
 ## 注意
 
-- 呼び出し側のリポジトリは private にすること。public だと、フォークからの PR で自分のサーバーの上で他人のコードが動く
-- 呼び出し側で write 権限を持つ人は、ワークフローを書き換えれば Secrets を取り出せる。この構成はそれを信頼する前提
-- サーバーは build が終わると消える。結果は build の中で外部のストレージなどに送ること
-- build が失敗したあとの再実行は「Re-run all jobs」を使う。「Re-run failed jobs」だと up が動かず、build がランナーを24時間待つ
-- down だけが失敗したときは「Re-run failed jobs」でよい。down は、1回目の up が出力した ID を使って消す（もう消えているものは飛ばす）
-- 時間課金は1時間単位の切り上げ。数分のジョブでも1時間ぶんかかる
-- ランナーは `runner` ユーザーで動き、sudo は使えない。必要なものは build の中でユーザー権限で入れること（Docker が要るなら `install_docker: true`。docker グループは実質 root）
-- self-hosted でも1ジョブは最大5日、`GITHUB_TOKEN` は最長24時間で失効する
+- `uses:` をブランチやタグで呼ぶと、このリポジトリに後から入った変更が、渡した ConoHa の認証情報と PAT を持って実行される。Terraform とスクリプトは `runner_ref` から取るので、`uses` だけを固定しても足りない
+- 呼び出し側を public にしない。フォークからの PR で、自分のサーバーの上で他人のコードが動く
+- 呼び出し側で write 権限を持つ人は、ワークフローを書き換えれば Secrets を取り出せる
+- サーバーは build が終わると消える。結果は build の中で外部に送る
+- build が失敗したあとは「Re-run all jobs」で再実行する。「Re-run failed jobs」だと up が動かず、build がランナーを24時間待つ。down だけが失敗したときは「Re-run failed jobs」でよい
+- 課金は1時間単位の切り上げ。数分のジョブでも1時間ぶんかかる
+- ランナーは sudo のない `runner` ユーザーで動く。Docker が要るなら `install_docker: true`（docker グループは実質 root）
+- self-hosted でも1ジョブは最大5日
 
 ## サーバーが残ったとき
 
-ワークフローを強制キャンセルしたときや、down が失敗したときは、サーバーが残って課金が続く。残ったものは `gha-<run_id>-<attempt>-<8桁の16進数>` という名前で見分けられる（`<attempt>` は up が動いた回。末尾は、1つのワークフローで up を何回呼んでも名前がぶつからないように足した乱数）。down が失敗したときは、まず down だけを再実行してみる。
+ワークフローを強制キャンセルしたときや down が失敗したときは、サーバーが残って課金が続く。まず down だけを再実行してみる。
 
-いちばん簡単なのは、ConoHa のコントロールパネルで、サーバー、ボリューム（`gha-...-boot`）、セキュリティグループの順に消すこと。
+それでも残ったら、ConoHa のコントロールパネルで `gha-<run_id>-<attempt>-<乱数>` という名前のサーバー、ボリューム（`...-boot`）、セキュリティグループを、この順に消す。
 
-Terraform で消す場合は、up のログの「Export resource IDs」に出る `resources` の JSON から ID を取り、このリポジトリを clone したフォルダで次のようにする。`ids` にあるものだけ import する。
+## フォークするとき
 
-```bash
-export CONOHAVPS_USER_ID=... CONOHAVPS_PASSWORD=... CONOHAVPS_TENANT_ID=...
-export TF_VAR_name=x TF_VAR_flavor_id=x TF_VAR_image_id=x TF_VAR_repo_url=x TF_VAR_registration_token=x TF_VAR_runner_labels='["x"]'
-cd terraform && terraform init
-terraform import conohavps_instance.this <ID>
-terraform import conohavps_volume.boot <ID>
-terraform import conohavps_securitygroup.this <ID>
-terraform destroy
-```
-
-ジョブを処理しないまま消えたランナーの登録は、1日たつと GitHub 側で自動的に消える。
-
-## フォークして変えるとき
-
-- 呼び出し側の `uses` と、up / down の `runner_repository` をフォーク先に変える
-- フォーク先が private なら、次の2つも必要
-  - PAT に、フォーク先の Contents の Read-only を足す（up / down が Terraform を checkout するため）
-  - フォーク先の Settings → Actions → General → Access で、自分の他のリポジトリからの利用を許可する
-- PR と main への push で `check`（terraform fmt / validate、shellcheck、actionlint）が走る。user_data のテンプレートも、仮の値で展開して shellcheck にかける
-- Terraform や user_data を変えたら、呼び出し側の `uses` の `@` と `runner_ref` をそのブランチにして、実際に動かして確かめる
-
-Dependabot は Action と Provider だけを上げる。次は手で上げる。
-
-| もの | 場所 | いつ |
-|---|---|---|
-| ランナー本体 | `terraform/variables.tf` の `runner_version` / `runner_sha256` | 新しい版が出てから63日以内（古い版にはジョブが割り当てられなくなる） |
-| actionlint | `check.yml` の `ACTIONLINT_VERSION` | 新しい版が出たら |
-
-チェックサムは GitHub の Releases API で取れる。
-
-```bash
-gh api repos/actions/runner/releases/latest \
-  --jq '.tag_name, (.assets[] | select(.name|test("linux-x64-[0-9.]+\\.tar\\.gz$")) | .digest)'
-```
+- 呼び出し側の `uses` と `runner_repository` をフォーク先に変える
+- フォーク先が private なら、PAT にフォーク先の Contents の Read-only を足し、フォーク先の Settings → Actions → General → Access で自分の他のリポジトリからの利用を許可する
