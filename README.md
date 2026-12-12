@@ -115,9 +115,22 @@ up の出力
 
 down の入力は `resources`（必須）、`runner_ref`（必須）、`runner_repository` の3つ。
 
-### フレーバー
+### フレーバーとイメージ
 
-主なものは次のとおり（2026年12月時点）。`g2l-t-` で始まるものを使う。
+`flavor` と `image` には名前を渡す（例：`flavor: g2l-t-c2m1`（CPU 2コア、メモリ 1GB）、`image: vmi-ubuntu-26.04-amd64`（Ubuntu 26.04））。使える名前は、前もって手元で `./scripts/conoha-ids.sh list` で調べておく。
+
+```
+flavor: g2l-t-c2m1             --> flavor ID ------------------+
+                                                               +--> server
+image:  vmi-ubuntu-26.04-amd64 --> image ID  --> boot volume --+
+```
+
+名前から先（ID に直してサーバーを作る）は、up の中で Terraform が毎回やる。
+
+- スクリプトは名前を調べるためだけのもので、ワークフローの中では使わない。このリポジトリを clone して、`CONOHAVPS_*` を環境変数に入れてから `./scripts/conoha-ids.sh list` を実行する
+- ConoHa 公式の Provider には名前から ID を引くデータソースがないので、変換だけ OpenStack Provider を使っている。認証情報は同じものなので、Secret は増えない
+
+フレーバーの主なものは次のとおり（2026年12月時点）。`g2l-t-` で始まるものを使う。
 
 | `flavor` | コア | メモリ |
 |---|---|---|
@@ -130,11 +143,9 @@ down の入力は `resources`（必須）、`runner_ref`（必須）、`runner_r
 | `g2l-t-c8m24` | 8 | 24 GB |
 | `g2l-t-c12m32` | 12 | 32 GB |
 
-使えるフレーバーとイメージの一覧は、このリポジトリを clone して `./scripts/conoha-ids.sh list` で見られる（`CONOHAVPS_*` を環境変数に入れておく）。
-
 ## 注意
 
-- `uses:` をブランチやタグで呼ぶと、このリポジトリに後から入った変更が、渡した ConoHa の認証情報と PAT を持って実行される。Terraform とスクリプトは `runner_ref` から取るので、`uses` だけを固定しても足りない
+- `uses:` をブランチやタグで呼ぶと、このリポジトリに後から入った変更が、渡した ConoHa の認証情報と PAT を持って実行される。Terraform は `runner_ref` から取るので、`uses` だけを固定しても足りない
 - 呼び出し側を public にしない。フォークからの PR で、自分のサーバーの上で他人のコードが動く
 - 呼び出し側で write 権限を持つ人は、ワークフローを書き換えれば Secrets を取り出せる
 - サーバーは build が終わると消える。結果は build の中で外部に送る

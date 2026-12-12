@@ -77,15 +77,18 @@ jobs:
         working-directory: terraform
         env:
           # Secret の名前は、ConoHa 公式 Provider が読む環境変数の名前と同じにしてある。
+          # OpenStack Provider は名前を引かないので使わないが、Provider の設定で認証が要るので OS_* も渡す。
           # 認証情報は、使うステップにだけ渡す
           CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
           CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
           CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
+          OS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
+          OS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
+          OS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
           RESOURCES: ${{ inputs.resources }}
-          # import と destroy では使われないが、必須の変数なので仮の値を入れる
+          # TF_VAR_flavor と TF_VAR_image は渡さない（名前を引かずに消す）。
+          # 残りは import と destroy では使われないが、必須の変数なので仮の値を入れる
           TF_VAR_name: ${{ steps.res.outputs.name }}
-          TF_VAR_flavor_id: unused
-          TF_VAR_image_id: unused
           TF_VAR_repo_url: unused
           TF_VAR_registration_token: unused
           TF_VAR_runner_labels: '["unused"]'

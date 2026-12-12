@@ -8,14 +8,18 @@ variable "name" {
   }
 }
 
-variable "flavor_id" {
-  description = "フレーバーの UUID（up の中で scripts/conoha-ids.sh が名前から引く）"
+# 空なら名前を引かない。down の import と destroy でもデータソースは読まれるので、
+# 名前が引けなくなっても（イメージが消えたなど）消せるように、down では渡さない
+variable "flavor" {
+  description = "フレーバー名（g2l-t-c2m1 など）"
   type        = string
+  default     = ""
 }
 
-variable "image_id" {
-  description = "イメージの UUID（up の中で scripts/conoha-ids.sh が名前から引く）"
+variable "image" {
+  description = "イメージ名（vmi-ubuntu-26.04-amd64 など）"
   type        = string
+  default     = ""
 }
 
 variable "volume_size" {

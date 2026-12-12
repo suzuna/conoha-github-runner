@@ -68,7 +68,7 @@ jobs:
           echo "NAME=gha-${id}" >> "$GITHUB_ENV"
           echo "label=conoha-${id}" >> "$GITHUB_OUTPUT"
 
-      # 呼び出し側ではなく、Terraform とスクリプトがあるこのリポジトリを取る（runner_repository が private なら PAT が要る。public なら要らない）
+      # 呼び出し側ではなく、Terraform があるこのリポジトリを取る（runner_repository が private なら PAT が要る。public なら要らない）
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.runner_repository }}
@@ -81,36 +81,24 @@ jobs:
         with:
           terraform_wrapper: false
 
-      # 公式 Provider にデータソースがないので、名前から ID を引く
-      - name: Resolve flavor and image IDs
-        id: ids
-        env:
-          # Secret の名前は、scripts/conoha-ids.sh と ConoHa 公式 Provider が読む環境変数の名前と同じにしてある。
-          # 認証情報は、使うステップにだけ渡す
-          CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
-          CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
-          CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
-          FLAVOR: ${{ inputs.flavor }}
-          IMAGE: ${{ inputs.image }}
-        run: |
-          # echo の中で直接呼ぶと失敗を見逃すので、いったん変数に受ける
-          flavor_id=$(./scripts/conoha-ids.sh resolve flavor "$FLAVOR")
-          image_id=$(./scripts/conoha-ids.sh resolve image "$IMAGE")
-          echo "flavor_id=$flavor_id" >> "$GITHUB_OUTPUT"
-          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
-
       # ランナーは呼び出し側のリポジトリ（github.repository）に登録する。
       # 登録トークンは同じステップの中で使い切る（outputs に載せない）
       - name: terraform apply
         working-directory: terraform
         env:
+          # Secret の名前は、ConoHa 公式 Provider が読む環境変数の名前と同じにしてある。
+          # フレーバーとイメージの名前を引く OpenStack Provider には、同じ値を OS_* で渡す。
+          # 認証情報は、使うステップにだけ渡す
           CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
           CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
           CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
+          OS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
+          OS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
+          OS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
           GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
           TF_VAR_name: ${{ env.NAME }}
-          TF_VAR_flavor_id: ${{ steps.ids.outputs.flavor_id }}
-          TF_VAR_image_id: ${{ steps.ids.outputs.image_id }}
+          TF_VAR_flavor: ${{ inputs.flavor }}
+          TF_VAR_image: ${{ inputs.image }}
           TF_VAR_volume_size: ${{ inputs.volume_size }}
           TF_VAR_install_docker: ${{ inputs.install_docker }}
           TF_VAR_repo_url: ${{ github.server_url }}/${{ github.repository }}
