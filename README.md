@@ -77,7 +77,8 @@ jobs:
 
   down:
     needs: [up, build]
-    if: always() # build が失敗しても必ず消す
+    # build が失敗しても必ず消す。up が飛ばされたときは動かさない（up の出力がないと down は失敗する）
+    if: ${{ always() && needs.up.result != 'skipped' }}
     uses: suzuna/conoha-github-runner/.github/workflows/runner-down.yml@<コミット SHA>
     with:
       resources: ${{ needs.up.outputs.resources }}

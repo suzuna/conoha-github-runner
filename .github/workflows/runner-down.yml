@@ -1,6 +1,7 @@
 name: runner-down
 
-# runner-up で立てたサーバーを消す。呼び出し側のジョブに if: always() を付けること
+# runner-up で立てたサーバーを消す。呼び出し側のジョブに if: ${{ always() && needs.up.result != 'skipped' }} を付けること
+# （always() で build が失敗しても消す。up が飛ばされたときは出力がなく、down が失敗するので動かさない）
 on:
   workflow_call:
     inputs:
@@ -35,8 +36,13 @@ jobs:
         env:
           RESOURCES: ${{ inputs.resources }}
         run: |
-          # up がジョブの最初のほうで落ちると、空で渡ってくる
-          [ -n "$RESOURCES" ] || RESOURCES='{}'
+          # up の Export resource IDs は失敗やキャンセルでも動き、apply の前に落ちても name は出す。
+          # それでも空なのは、up のランナーが落ちたなどで出力そのものがなくなったとき。apply の途中だったかもしれないので、
+          # 何も消さずに成功にはしない（名前の乱数がわからないので、名前で探して消すこともしない）
+          if [ -z "$RESOURCES" ]; then
+            echo "::error::up の出力 resources が空。ConoHa の管理画面で、gha-${GITHUB_RUN_ID}- で始まるサーバー・ボリューム・セキュリティグループが残っていないか確かめること（同じ実行のほかの up で作ったものも同じ名前で始まる）"
+            exit 1
+          fi
           count=$(jq -r '.ids // {} | length' <<<"$RESOURCES")
           {
             echo "count=${count}"
