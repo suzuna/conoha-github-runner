@@ -27,7 +27,8 @@ rm /tmp/runner.tgz
 ./bin/installdependencies.sh || echo "installdependencies.sh failed; continuing"
 
 # config.sh は root では動かない。svc.sh は root で動かし、実行ユーザーを引数で渡す
-runuser -u runner -- ./config.sh --unattended --ephemeral \
+# default のラベル（self-hosted / Linux / X64）は付けない。付けると、呼び出し側の runs-on: self-hosted などのジョブにこのランナーを取られる
+runuser -u runner -- ./config.sh --unattended --ephemeral --no-default-labels \
   --url "${repo_url}" \
   --token "${registration_token}" \
   --name "${runner_name}" \

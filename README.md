@@ -71,7 +71,7 @@ jobs:
 
   build:
     needs: up
-    runs-on: [self-hosted, "${{ needs.up.outputs.label }}"]
+    runs-on: ${{ needs.up.outputs.label }}
     timeout-minutes: 900 # ジョブより長くする（デフォルトは360分）
     steps:
       - uses: actions/checkout@v7
