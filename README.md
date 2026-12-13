@@ -100,7 +100,7 @@ up の入力（どれも省略できない。`flavor` と `image` は空文字�
 
 | 入力 | 必須 | 内容 |
 |---|---|---|
-| `flavor` | 必須 | フレーバー名（下の表。例：`g2l-t-c2m1`） |
+| `flavor` | 必須 | フレーバー名（下の表。例：`g2l-t-c3m2`） |
 | `image` | 必須 | イメージ名（例：`vmi-ubuntu-26.04-amd64`） |
 | `volume_size` | 必須 | ブートボリューム（GB）。512MB プランは 30、それ以外は 100 / 200 / 500 |
 | `install_docker` | 必須 | Docker を入れるか（`true` / `false`） |
@@ -116,10 +116,10 @@ down の入力は `resources`（必須）だけ。
 
 ### フレーバーとイメージ
 
-`flavor` と `image` には名前を渡す（例：`flavor: g2l-t-c2m1`（CPU 2コア、メモリ 1GB）、`image: vmi-ubuntu-26.04-amd64`（Ubuntu 26.04））。使える名前は、前もって手元で `./scripts/conoha-ids.sh list` で調べておく。
+`flavor` と `image` には名前を渡す（例：`flavor: g2l-t-c3m2`（CPU 3コア、メモリ 2GB）、`image: vmi-ubuntu-26.04-amd64`（Ubuntu 26.04））。使える名前は、前もって手元で `./scripts/conoha-ids.sh list` で調べておく。
 
 ```
-flavor: g2l-t-c2m1             --> flavor ID ------------------+
+flavor: g2l-t-c3m2             --> flavor ID ------------------+
                                                                +--> server
 image:  vmi-ubuntu-26.04-amd64 --> image ID  --> boot volume --+
 ```
