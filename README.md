@@ -22,7 +22,7 @@ Terraform の state は up の中で使い捨てにし、down には作ったリ
 ここから先の「呼び出し側」は、`uses:` でこのリポジトリのワークフローを呼ぶリポジトリのこと。private にしておく。
 
 1. ConoHa のコントロールパネルの「VPS」→「API」→「+ ユーザー」で API ユーザーを作り、ユーザー ID（ユーザー名ではない）、パスワード、テナント ID を控える
-2. GitHub で Fine-grained PAT を作る。Repository access は呼び出し側のリポジトリ、権限は Administration の Read and write
+2. GitHub で Fine-grained PAT を作る。Repository access は呼び出し側のリポジトリ、権限は Administration の Read and write。PAT は作ったときにしか表示されないので、3で登録するまで控えておく。登録したら控えは消す
 3. 呼び出し側の Settings → Secrets and variables → Actions に、Secret を4つ登録する
 
 | 名前 | 値 |
@@ -91,6 +91,8 @@ jobs:
       CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
       RUNNER_PAT: ${{ secrets.RUNNER_PAT }}
 ```
+
+サーバーに入れるのは、ランナーが動くのに要るものだけ（ランナーは sudo のない `runner` ユーザーで動く）。ほかのツールが要るなら、`install_docker: true` にして、build を `container:` で動かす（docker グループは実質 root）。
 
 サーバーを2台使うときは、up / build / down の組をジョブ名を変えてもう1つ書く。
 
