@@ -61,6 +61,9 @@ jobs:
     uses: suzuna/conoha-github-runner/.github/workflows/runner-up.yml@<コミット SHA>
     with:
       flavor: g2l-t-c3m2
+      image: vmi-ubuntu-26.04-amd64
+      volume_size: 100
+      install_docker: false
     secrets:
       CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
       CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
@@ -93,14 +96,14 @@ jobs:
 
 ### 入力と出力
 
-up の入力
+up の入力（どれも省略できない。`flavor` と `image` は空文字にもできない）
 
-| 入力 | デフォルト | 内容 |
+| 入力 | 必須 | 内容 |
 |---|---|---|
-| `flavor` | `g2l-t-c2m1` | フレーバー名（下の表） |
-| `image` | `vmi-ubuntu-26.04-amd64` | イメージ名 |
-| `volume_size` | `100` | ブートボリューム（GB）。512MB プランは 30、それ以外は 100 / 200 / 500 |
-| `install_docker` | `false` | Docker を入れるか |
+| `flavor` | 必須 | フレーバー名（下の表。例：`g2l-t-c2m1`） |
+| `image` | 必須 | イメージ名（例：`vmi-ubuntu-26.04-amd64`） |
+| `volume_size` | 必須 | ブートボリューム（GB）。512MB プランは 30、それ以外は 100 / 200 / 500 |
+| `install_docker` | 必須 | Docker を入れるか（`true` / `false`） |
 
 up の出力
 
@@ -142,7 +145,7 @@ image:  vmi-ubuntu-26.04-amd64 --> image ID  --> boot volume --+
 
 - `g2l-t-c1m512` を使うときは、次の2つに気をつける
   - `volume_size: 30` にする。512MB プランのブートボリュームは 30GB だけ
-  - 最低メモリが 1GB のイメージでは作れない。デフォルトの Ubuntu（`vmi-ubuntu-26.04-amd64`）も最低メモリが 1GB なので、`image` を別のものにする
+  - 最低メモリが 1GB のイメージでは作れない。Ubuntu（`vmi-ubuntu-26.04-amd64`）も最低メモリが 1GB なので、`image` を別のものにする
 - 2025年3月に 8GB 以上のプランのメモリが1.5倍に増え（8 → 12GB、16 → 24GB など）、一覧には増える前のフレーバー（`g2l-t-c6m8` など）も残っている。表には増えたあとのものだけを載せた
 
 ## 注意

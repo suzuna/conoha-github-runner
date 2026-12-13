@@ -8,19 +8,19 @@ on:
       flavor:
         description: フレーバー名（g2l-t-c2m1 = 1GB, g2l-t-c3m2 = 2GB, g2l-t-c4m4 = 4GB）
         type: string
-        default: g2l-t-c2m1
+        required: true
       image:
-        description: イメージ名
+        description: イメージ名（vmi-ubuntu-26.04-amd64 など）
         type: string
-        default: vmi-ubuntu-26.04-amd64
+        required: true
       volume_size:
         description: ブートボリュームのサイズ（GB）
         type: number
-        default: 100
+        required: true
       install_docker:
         description: Docker を入れるか
         type: boolean
-        default: false
+        required: true
     # secrets: inherit は同じ organization / enterprise の中でしか使えないので、明示的に受け取る
     secrets:
       CONOHAVPS_USER_ID:
@@ -51,6 +51,17 @@ jobs:
       label: ${{ steps.names.outputs.label }}
       resources: ${{ steps.export.outputs.resources }}
     steps:
+      # required は値が空でも通る。flavor / image が空だと Terraform は名前を引かずに apply まで進むので、ここで止める
+      - name: Check inputs
+        env:
+          FLAVOR: ${{ inputs.flavor }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          if [ -z "$FLAVOR" ] || [ -z "$IMAGE" ]; then
+            echo "::error::flavor and image must not be empty"
+            exit 1
+          fi
+
       # 1つのワークフローで up を何回呼んでも、名前とラベルがぶつからないように乱数を足す
       # （run_id と attempt は、残ったときに管理画面で見分けるために残す）
       - name: Decide names
