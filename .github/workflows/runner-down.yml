@@ -17,7 +17,7 @@ on:
         required: true
       CONOHAVPS_TENANT_ID:
         required: true
-      RUNNER_ADMIN_TOKEN:
+      RUNNER_PAT:
         description: このワークフローのリポジトリが private ならその Contents（read）を持つ PAT（checkout に使う。public なら権限は要らない）
         required: true
 
@@ -60,7 +60,7 @@ jobs:
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          token: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          token: ${{ secrets.RUNNER_PAT }}
           # PAT を .git/config に残さない（後続のステップから読めないようにする）
           persist-credentials: false
 

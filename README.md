@@ -30,16 +30,16 @@ Terraform の state は up の中で使い捨てにし、down には作ったリ
 | `CONOHAVPS_USER_ID` | API ユーザーのユーザー ID |
 | `CONOHAVPS_PASSWORD` | API ユーザーのパスワード |
 | `CONOHAVPS_TENANT_ID` | テナント ID |
-| `RUNNER_ADMIN_TOKEN` | PAT |
+| `RUNNER_PAT` | PAT |
 
-gh で登録する場合は、値をコマンドの引数に乗せないようにする（`RUNNER_ADMIN_TOKEN` は入力を聞かれる）。
+gh で登録する場合は、値をコマンドの引数に乗せないようにする（`RUNNER_PAT` は入力を聞かれるので、2で作った PAT を貼り付ける）。
 
 ```bash
 CALLER=<owner>/<呼び出し側のリポジトリ>
 printf '%s' "$CONOHAVPS_USER_ID" | gh secret set CONOHAVPS_USER_ID -R "$CALLER"
 printf '%s' "$CONOHAVPS_PASSWORD" | gh secret set CONOHAVPS_PASSWORD -R "$CALLER"
 printf '%s' "$CONOHAVPS_TENANT_ID" | gh secret set CONOHAVPS_TENANT_ID -R "$CALLER"
-gh secret set RUNNER_ADMIN_TOKEN -R "$CALLER"
+gh secret set RUNNER_PAT -R "$CALLER"
 ```
 
 ## 使い方
@@ -68,7 +68,7 @@ jobs:
       CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
       CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
       CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
-      RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+      RUNNER_PAT: ${{ secrets.RUNNER_PAT }}
 
   build:
     needs: up
@@ -89,7 +89,7 @@ jobs:
       CONOHAVPS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
       CONOHAVPS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
       CONOHAVPS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
-      RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+      RUNNER_PAT: ${{ secrets.RUNNER_PAT }}
 ```
 
 サーバーを2台使うときは、up / build / down の組をジョブ名を変えてもう1つ書く。

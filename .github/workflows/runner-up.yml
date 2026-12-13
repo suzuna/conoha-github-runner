@@ -29,7 +29,7 @@ on:
         required: true
       CONOHAVPS_TENANT_ID:
         required: true
-      RUNNER_ADMIN_TOKEN:
+      RUNNER_PAT:
         description: 呼び出し側の Administration（write）と、このワークフローのリポジトリが private ならその Contents（read）を持つ PAT
         required: true
     outputs:
@@ -77,7 +77,7 @@ jobs:
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          token: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          token: ${{ secrets.RUNNER_PAT }}
           # PAT を .git/config に残さない（後続のステップから読めないようにする）
           persist-credentials: false
 
@@ -100,7 +100,7 @@ jobs:
           OS_USER_ID: ${{ secrets.CONOHAVPS_USER_ID }}
           OS_PASSWORD: ${{ secrets.CONOHAVPS_PASSWORD }}
           OS_TENANT_ID: ${{ secrets.CONOHAVPS_TENANT_ID }}
-          GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          GH_TOKEN: ${{ secrets.RUNNER_PAT }}
           TF_VAR_name: ${{ env.NAME }}
           TF_VAR_flavor: ${{ inputs.flavor }}
           TF_VAR_image: ${{ inputs.image }}
@@ -135,7 +135,7 @@ jobs:
       # セットアップが失敗したまま build が最長24時間キューで待ち、課金が続くのを防ぐ
       - name: Wait for runner to come online
         env:
-          GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          GH_TOKEN: ${{ secrets.RUNNER_PAT }}
         run: |
           for _ in $(seq 1 60); do
             # API の一時的な失敗（5xx やレート制限）では落とさず、次の回でやり直す
