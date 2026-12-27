@@ -9,7 +9,7 @@ terraform {
     # 公式 Provider にデータソースがないので、フレーバーとイメージの名前を ID に直すためだけに使う
     openstack = {
       source  = "terraform-provider-openstack/openstack"
-      version = "3.5.1"
+      version = "3.6.0"
     }
   }
 }
