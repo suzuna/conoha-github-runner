@@ -1,0 +1,29 @@
+name: zizmor
+
+# ワークフローと dependabot.yml のセキュリティ上の問題を調べる。見つかったら失敗させる。
+# Dependabot のアラートは SHA で固定したアクションには出ないので、使っているアクションの脆弱性はここで見つける。
+# 脆弱性はこのリポジトリに変更がなくても後から公表されるので、毎日動かす
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 21 * * *" # 毎日 6:17（JST）
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # zizmor 本体のバージョンはアクションの中で固定されているので、Dependabot がアクションを上げれば一緒に上がる
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # true（デフォルト）だと結果を Security タブに送るだけで、問題が見つかってもジョブが失敗しない
+          advanced-security: false
